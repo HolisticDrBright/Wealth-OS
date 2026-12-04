@@ -29,24 +29,23 @@ export default function LandingPage() {
       <section className="flex flex-col items-center justify-center px-8 pt-24 pb-16 text-center">
         <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-accent-cyan/30 bg-accent-cyan/10 px-4 py-1.5 text-xs text-accent-cyan">
           <span className="h-1.5 w-1.5 rounded-full bg-accent-cyan" />
-          Your Financial Command Center
+          AI investment committee
         </div>
         <h1 className="max-w-3xl text-5xl font-bold leading-tight tracking-tight">
-          Take Control of Your{' '}
+          See the reasoning behind your{' '}
           <span className="bg-gradient-to-r from-accent-cyan to-accent-violet bg-clip-text text-transparent">
-            Financial Future
+            investment decisions
           </span>
         </h1>
         <p className="mt-6 max-w-xl text-lg text-text-1">
-          Track your wealth, optimize your investments, manage budgets, plan for goals,
-          and get AI-powered tax strategies — all in one powerful dashboard.
+          Follow a signal from first observation to paper-trade outcome, then see how a proposed position fits your financial goals.
         </p>
         <div className="mt-10 flex items-center gap-4">
           <Link
-            href="/signup"
+            href="#decision"
             className="flex items-center gap-2 rounded-xl bg-accent-cyan px-6 py-3 text-sm font-semibold text-bg-0 hover:brightness-110 transition-colors"
           >
-            Start for Free <ArrowRight className="h-4 w-4" />
+            Explore a decision <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="/login"
@@ -55,6 +54,17 @@ export default function LandingPage() {
             Sign In
           </Link>
         </div>
+      </section>
+
+      <section id="decision" aria-labelledby="decision-title" className="mx-auto max-w-3xl scroll-mt-8 rounded-2xl border border-line-strong p-6">
+        <p className="text-sm text-accent-cyan">Illustrative paper decision · fictional prices</p>
+        <h2 id="decision-title" className="my-3 text-2xl font-bold">When a momentum signal reaches its risk limit</h2>
+        <p>A breakout strategy flags a purchase at $100. The price has cleared its recent range, but another position already uses the strategy’s risk allowance.</p>
+        <details className="mt-4 border-t border-line-strong pt-4">
+          <summary className="cursor-pointer font-semibold">See the decision and outcome</summary>
+          <p className="mt-3">The committee passes. At the simulated exit of $97, a $1,000 long position would have lost $30 before costs. Passing left the allocation in cash. Had the price risen, passing would have missed the gain.</p>
+          <p className="mt-2 text-sm text-text-1">Your signed-in review compares recorded paper positions and tracked passes using their actual entry and exit prices.</p>
+        </details>
       </section>
 
       {/* Features */}
