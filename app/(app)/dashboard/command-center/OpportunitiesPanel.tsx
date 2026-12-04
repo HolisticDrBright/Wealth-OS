@@ -1,5 +1,6 @@
 'use client'
 
+import { PositionBudget } from '@/components/wealth/PositionBudget'
 import { Panel } from './Panel'
 import { EmptyState } from '@/components/ui/states'
 import { OpportunityCard, type OppCardData } from '@/components/opportunities/OpportunityCard'
@@ -54,7 +55,10 @@ export function OpportunitiesPanel({ opportunities }: { opportunities: Opportuni
               // Dashboard ideas are suggestions only — paper-trade, never live.
               tradeability: 'paper_only',
             }
-            return <OpportunityCard key={o.id} opp={opp} />
+            return <div key={o.id} className="space-y-2">
+              <OpportunityCard opp={opp} />
+              {opp.direction === 'long' && <PositionBudget />}
+            </div>
           })}
         </div>
       )}

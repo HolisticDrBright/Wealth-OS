@@ -95,8 +95,8 @@ const SIMPLE_NAV: NavNode[] = [
   { href: '/dashboard',     label: 'Home',      icon: Home },
   { href: '/advisor',       label: 'Goals',     icon: Target },
   { href: '/portfolio',     label: 'Portfolio', icon: TrendingUp },
-  { href: '/paper-trading', label: 'Activity',  icon: Activity },
-  { href: '/traders',       label: 'Explore',   icon: Users },
+  { href: '/paper-trading', label: 'Paper activity',  icon: Activity },
+  { href: '/traders',       label: 'Top traders',   icon: Users },
 ]
 
 const ACTIVE_STYLE = {

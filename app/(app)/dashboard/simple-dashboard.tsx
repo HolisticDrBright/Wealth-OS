@@ -3,6 +3,7 @@
  * Server component — all numbers come from getSimpleDashboard().
  */
 
+import { DecisionReview } from '@/components/wealth/DecisionReview'
 import Link from 'next/link'
 import { getSimpleDashboard } from '@/lib/actions/simple-dashboard'
 import { NextDollarCard } from './NextDollarCard'
@@ -63,6 +64,13 @@ export async function SimpleDashboard() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-5 md:p-6">
+      {/* Paused banner */}
+      {data.tradingHalted && (
+        <section className="rounded-2xl border border-orange-500/40 bg-orange-950/20 p-4 text-[13px] text-orange-200">
+          Trading is paused. Nothing new will be bought or sold until you turn it back on from the strip above.
+        </section>
+      )}
+
       {/* a. Total value */}
       <section className="rounded-2xl border border-line-strong bg-white/[0.03] p-5">
         <p className="text-[13px] text-text-1">You have</p>
@@ -78,6 +86,9 @@ export async function SimpleDashboard() {
           </span>
         </div>
         <ValueChart series={data.valueSeries} />
+        {data.valueSeries.length > 1 && <p className="mt-1 text-xs text-text-1">
+          {data.valueSeries[0].date.slice(0, 10)} – {data.valueSeries[data.valueSeries.length - 1].date.slice(0, 10)}
+        </p>}
         {data.yearRange && (
           <p className="mt-3 text-[13px] leading-relaxed text-text-1">
             Based on how this kind of mix has behaved before: in a bad year this plan could fall about{' '}
@@ -87,10 +98,21 @@ export async function SimpleDashboard() {
         )}
       </section>
 
-      {/* Paused banner */}
-      {data.tradingHalted && (
-        <section className="rounded-2xl border border-orange-500/40 bg-orange-950/20 p-4 text-[13px] text-orange-200">
-          Trading is paused. Nothing new will be bought or sold until you turn it back on from the strip above.
+      {/* d. Needs your decision */}
+      {data.decisions.length > 0 ? (
+        <Link
+          href={data.decisions[0].href}
+          className="block rounded-2xl border border-cyan-500/30 bg-cyan-950/20 p-5 transition-colors hover:border-cyan-400/40"
+        >
+          <p className="text-xs font-semibold tracking-wide text-cyan-300">NEEDS YOUR DECISION</p>
+          <p className="mt-1.5 text-[15px] font-semibold text-white">{data.decisions[0].text}</p>
+          {data.decisions.length > 1 && (
+            <p className="mt-1 text-[13px] text-text-1">+{data.decisions.length - 1} more waiting</p>
+          )}
+        </Link>
+      ) : (
+        <section className="rounded-2xl border border-line-strong bg-white/[0.03] p-5 text-[13px] text-gray-500">
+          Nothing needs you right now.
         </section>
       )}
 
@@ -139,30 +161,13 @@ export async function SimpleDashboard() {
       {/* Roadmap #1: where the next saved dollar should go */}
       {data.nextDollar && <NextDollarCard view={data.nextDollar} />}
 
-      {/* d. Needs your decision */}
-      {data.decisions.length > 0 ? (
-        <Link
-          href={data.decisions[0].href}
-          className="block rounded-2xl border border-cyan-500/30 bg-cyan-950/20 p-5 transition-colors hover:border-cyan-400/40"
-        >
-          <p className="text-xs font-semibold tracking-wide text-cyan-300">NEEDS YOUR DECISION</p>
-          <p className="mt-1.5 text-[15px] font-semibold text-white">{data.decisions[0].text}</p>
-          {data.decisions.length > 1 && (
-            <p className="mt-1 text-[13px] text-text-1">+{data.decisions.length - 1} more waiting</p>
-          )}
-        </Link>
-      ) : (
-        <section className="rounded-2xl border border-line-strong bg-white/[0.03] p-5 text-[13px] text-gray-500">
-          Nothing needs you right now.
-        </section>
-      )}
-
       {/* c. What happened this week */}
       <section className="rounded-2xl border border-line-strong bg-white/[0.03] p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-white">What happened this week</h2>
           <Link href="/paper-trading" className="py-2 text-[13px] text-[var(--color-accent-cyan,#3cc8e6)]">See all</Link>
         </div>
+        <DecisionReview embedded />
         {data.weekItems.length > 0 ? (
           <ul className="mt-3 space-y-2.5">
             {data.weekItems.map((item, i) => (

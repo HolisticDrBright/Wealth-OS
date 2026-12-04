@@ -1,3 +1,4 @@
+import { PaperDecisionCard } from './PaperDecisionCard'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 
@@ -13,7 +14,7 @@ function outcome(record: Outcome) {
   return 1000 * (record.exit / record.entry - 1)
 }
 
-export async function DecisionReview() {
+export async function DecisionReview({ embedded = false }: { embedded?: boolean } = {}) {
   const db = await createClient()
   const { data: { user } } = await db.auth.getUser()
   if (!user) return null
@@ -36,11 +37,20 @@ export async function DecisionReview() {
   const passed = records.filter(r => r.passed)
   const baseline = records.reduce((sum, r) => sum + outcome(r), 0)
   const difference = passed.reduce((sum, r) => sum - outcome(r), 0)
-  const ranked = [...passed].sort((a, b) => outcome(a) - outcome(b))
+  const candidates = passed.length ? passed : records
+  const highlight = candidates.reduce<Outcome | undefined>((best, item) =>
+    !best || Math.abs(outcome(item)) > Math.abs(outcome(best)) ? item : best, undefined)
+  const impact = highlight ? outcome(highlight) * (highlight.passed ? -1 : 1) : 0
 
   return (
-    <section className="rounded-xl border border-line-strong p-5">
-      <h2 className="text-xl font-semibold">Weekly decision review</h2>
+    <section className={embedded ? "mt-4" : "rounded-xl border border-line-strong p-5"}>
+      {!embedded && <h2 className="mb-4 text-xl font-semibold">Weekly decision review</h2>}
+      {highlight && <PaperDecisionCard asset={highlight.symbol} context={highlight.date.slice(0, 10)}
+        decision={highlight.passed ? 'Passed' : 'Position taken'}
+        impact={`${usd.format(impact)} per $1,000 · ${highlight.passed ? 'effect of passing' : 'paper outcome'}`}
+        evidence={<><p>{highlight.strategy} · {highlight.passed ? 'Recorded objection' : 'Exit reason'}: {(highlight.reason || 'Unavailable').replaceAll('_', ' ')}</p>
+          <p>Entry {usd.format(highlight.entry)} · Exit {usd.format(highlight.exit)}</p></>} />}
+      <details className="mt-3"><summary className="cursor-pointer text-sm text-accent-cyan">Compare all tracked signals</summary>
       <p className="mt-1 text-sm text-text-1">Long stock signals with recorded exits in the past seven days. Each signal gets $1,000 at its recorded entry. A pass holds cash at zero return. No additional costs are applied. These are illustrative paper outcomes across tracked signals.</p>
       {records.length === 0 ? <p className="mt-4">No eligible decisions have settled this week.</p> : <>
         <dl className="my-4 grid gap-4 sm:grid-cols-3">
@@ -48,11 +58,7 @@ export async function DecisionReview() {
             <div key={label}><dt className="text-sm text-text-1">{label}</dt><dd className="text-xl">{usd.format(value)}</dd></div>)}
         </dl>
         <p>{records.length - passed.length} taken · {passed.length} passed. The comparison measures selection only. Position sizing and untracked signals are excluded.</p>
-        {ranked.length > 0 && <p className="mt-2">Largest effect from passing: {(() => {
-          const first = ranked[0], last = ranked[ranked.length - 1]
-          const pick = Math.abs(outcome(first)) >= Math.abs(outcome(last)) ? first : last
-          return `${pick.symbol}, ${usd.format(-outcome(pick))} relative to taking the signal.`
-        })()}</p>}
+
         <details className="mt-3"><summary className="cursor-pointer">Inspect the underlying decisions</summary>
           <ul className="mt-3 space-y-2">{records.sort((a, b) => b.date.localeCompare(a.date)).map(r =>
             <li key={r.id}>{r.date.slice(0, 10)} · {r.symbol} · {r.strategy} · {r.passed ? 'Passed' : 'Taken'} · {r.reason || 'Reason unavailable'} · {usd.format(r.entry)} → {usd.format(r.exit)} · signal {usd.format(outcome(r))}</li>
@@ -60,6 +66,7 @@ export async function DecisionReview() {
         </details>
       </>}
       <Link href="/paper-trading" className="mt-4 inline-block text-accent-cyan">Review open paper positions →</Link>
+      </details>
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { PaperDecisionCard } from '@/components/wealth/PaperDecisionCard'
 import Link from 'next/link'
 import { DollarSign, TrendingUp, Shield, Brain, ArrowRight } from 'lucide-react'
 
@@ -33,7 +34,7 @@ export default function LandingPage() {
         </div>
         <h1 className="max-w-3xl text-5xl font-bold leading-tight tracking-tight">
           See the reasoning behind your{' '}
-          <span className="bg-gradient-to-r from-accent-cyan to-accent-violet bg-clip-text text-transparent">
+          <span className="text-text-0">
             investment decisions
           </span>
         </h1>
@@ -56,15 +57,11 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section id="decision" aria-labelledby="decision-title" className="mx-auto max-w-3xl scroll-mt-8 rounded-2xl border border-line-strong p-6">
-        <p className="text-sm text-accent-cyan">Illustrative paper decision · fictional prices</p>
-        <h2 id="decision-title" className="my-3 text-2xl font-bold">When a momentum signal reaches its risk limit</h2>
-        <p>A breakout strategy flags a purchase at $100. The price has cleared its recent range, but another position already uses the strategy’s risk allowance.</p>
-        <details className="mt-4 border-t border-line-strong pt-4">
-          <summary className="cursor-pointer font-semibold">See the decision and outcome</summary>
-          <p className="mt-3">The committee passes. At the simulated exit of $97, a $1,000 long position would have lost $30 before costs. Passing left the allocation in cash. Had the price risen, passing would have missed the gain.</p>
-          <p className="mt-2 text-sm text-text-1">Your signed-in review compares recorded paper positions and tracked passes using their actual entry and exit prices.</p>
-        </details>
+      <section id="decision" aria-label="Example decision" className="mx-auto max-w-3xl scroll-mt-6 px-4">
+        <PaperDecisionCard asset="Example stock" context="Fictional walkthrough" decision="Passed on breakout"
+          impact="$30 loss avoided per $1,000 in this example"
+          evidence={<><p>The signal fired at $100. Another holding already used the strategy’s risk allowance, so the committee passed.</p>
+            <p>The simulated exit was $97. Buying ten shares would have lost $30 before costs. The cash allocation held its value.</p></>} />
       </section>
 
       {/* Features */}
@@ -82,22 +79,22 @@ export default function LandingPage() {
               icon: TrendingUp,
               title: 'Portfolio Intelligence',
               description: 'Track stocks, crypto, real estate, and more with performance analytics.',
-              color: 'text-accent-violet',
-              bg: 'bg-accent-violet/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
             {
               icon: Shield,
               title: 'Budget & Goals',
               description: 'Set spending limits, track categories, and work toward financial milestones.',
-              color: 'text-emerald-400',
-              bg: 'bg-emerald-500/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
             {
               icon: Brain,
               title: 'AI Tax Advisor',
               description: 'Get personalized strategies to minimize taxes and maximize after-tax returns.',
-              color: 'text-amber-400',
-              bg: 'bg-amber-500/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
           ].map(({ icon: Icon, title, description, color, bg }) => (
             <div key={title} className="rounded-xl border border-line-strong bg-white/5 p-6">
