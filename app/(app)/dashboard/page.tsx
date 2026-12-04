@@ -1,5 +1,7 @@
 export const dynamic = 'force-dynamic'
 
+import { DecisionReview } from '@/components/wealth/DecisionReview'
+import { PositionBudget } from '@/components/wealth/PositionBudget'
 import { redirect } from 'next/navigation'
 import { Topbar } from '@/components/layout/topbar'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +35,8 @@ export default async function DashboardPage() {
       <div>
         <Topbar title="Home" subtitle="Your money, in plain English" />
         <SimpleDashboard />
+        <PositionBudget />
+        <div className="mx-5 my-4"><DecisionReview /></div>
       </div>
     )
   }
@@ -51,6 +55,8 @@ export default async function DashboardPage() {
         badge={<Badge variant={badge.variant}>{badge.label}</Badge>}
       />
       {brief && <div className="px-6 pt-4"><BriefPanel brief={brief} /></div>}
+      <PositionBudget />
+        <div className="mx-5 my-4"><DecisionReview /></div>
       <DashboardClient data={data} />
     </div>
   )
