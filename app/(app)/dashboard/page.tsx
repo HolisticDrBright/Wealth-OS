@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { DecisionReview } from '@/components/wealth/DecisionReview'
 import { redirect } from 'next/navigation'
 import { Topbar } from '@/components/layout/topbar'
 import { Badge } from '@/components/ui/badge'
@@ -50,8 +51,10 @@ export default async function DashboardPage() {
         subtitle="What to do with capital today — and why"
         badge={<Badge variant={badge.variant}>{badge.label}</Badge>}
       />
-      {brief && <div className="px-6 pt-4"><BriefPanel brief={brief} /></div>}
-      <DashboardClient data={data} />
+      <DashboardClient data={data}>
+        {brief && <BriefPanel brief={brief} />}
+        <DecisionReview />
+      </DashboardClient>
     </div>
   )
 }

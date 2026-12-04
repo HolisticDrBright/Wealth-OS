@@ -1,3 +1,4 @@
+import { PaperDecisionCard } from '@/components/wealth/PaperDecisionCard'
 import Link from 'next/link'
 import { DollarSign, TrendingUp, Shield, Brain, ArrowRight } from 'lucide-react'
 
@@ -29,24 +30,23 @@ export default function LandingPage() {
       <section className="flex flex-col items-center justify-center px-8 pt-24 pb-16 text-center">
         <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-accent-cyan/30 bg-accent-cyan/10 px-4 py-1.5 text-xs text-accent-cyan">
           <span className="h-1.5 w-1.5 rounded-full bg-accent-cyan" />
-          Your Financial Command Center
+          AI investment committee
         </div>
         <h1 className="max-w-3xl text-5xl font-bold leading-tight tracking-tight">
-          Take Control of Your{' '}
-          <span className="bg-gradient-to-r from-accent-cyan to-accent-violet bg-clip-text text-transparent">
-            Financial Future
+          See the reasoning behind your{' '}
+          <span className="text-text-0">
+            investment decisions
           </span>
         </h1>
         <p className="mt-6 max-w-xl text-lg text-text-1">
-          Track your wealth, optimize your investments, manage budgets, plan for goals,
-          and get AI-powered tax strategies — all in one powerful dashboard.
+          Follow a signal from first observation to paper-trade outcome, then see how a proposed position fits your financial goals.
         </p>
         <div className="mt-10 flex items-center gap-4">
           <Link
-            href="/signup"
+            href="#decision"
             className="flex items-center gap-2 rounded-xl bg-accent-cyan px-6 py-3 text-sm font-semibold text-bg-0 hover:brightness-110 transition-colors"
           >
-            Start for Free <ArrowRight className="h-4 w-4" />
+            Explore a decision <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="/login"
@@ -55,6 +55,13 @@ export default function LandingPage() {
             Sign In
           </Link>
         </div>
+      </section>
+
+      <section id="decision" aria-label="Example decision" className="mx-auto max-w-3xl scroll-mt-6 px-4">
+        <PaperDecisionCard asset="Example stock" context="Fictional walkthrough" decision="Passed on breakout"
+          impact="$30 loss avoided per $1,000 in this example"
+          evidence={<><p>The signal fired at $100. Another holding already used the strategy’s risk allowance, so the committee passed.</p>
+            <p>The simulated exit was $97. Buying ten shares would have lost $30 before costs. The cash allocation held its value.</p></>} />
       </section>
 
       {/* Features */}
@@ -72,22 +79,22 @@ export default function LandingPage() {
               icon: TrendingUp,
               title: 'Portfolio Intelligence',
               description: 'Track stocks, crypto, real estate, and more with performance analytics.',
-              color: 'text-accent-violet',
-              bg: 'bg-accent-violet/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
             {
               icon: Shield,
               title: 'Budget & Goals',
               description: 'Set spending limits, track categories, and work toward financial milestones.',
-              color: 'text-emerald-400',
-              bg: 'bg-emerald-500/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
             {
               icon: Brain,
               title: 'AI Tax Advisor',
               description: 'Get personalized strategies to minimize taxes and maximize after-tax returns.',
-              color: 'text-amber-400',
-              bg: 'bg-amber-500/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
           ].map(({ icon: Icon, title, description, color, bg }) => (
             <div key={title} className="rounded-xl border border-line-strong bg-white/5 p-6">
