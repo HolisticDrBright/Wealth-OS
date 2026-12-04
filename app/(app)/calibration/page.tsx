@@ -1,3 +1,4 @@
+import { DecisionReview } from '@/components/wealth/DecisionReview'
 /**
  * /calibration — Per-strategy AI confluence calibration view.
  *
@@ -231,6 +232,7 @@ export default async function CalibrationPage() {
         </div>
 
         {/* Reliability diagram + live sizer inputs (widget 7) */}
+        <DecisionReview />
         <ReliabilityPanel data={reliability} />
 
         {/* TCA: realized vs modeled costs (R3a) */}
