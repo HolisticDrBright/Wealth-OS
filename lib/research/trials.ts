@@ -140,6 +140,28 @@ export function dataHash(bars: PriceBar[]): string {
   return createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 40)
 }
 
+/**
+ * Hash of a price PATH: each symbol's bars divided by its first close, to 6
+ * significant digits. Equal for two histories that differ only by a constant
+ * factor per symbol — what dividend back-adjustment does to past prices —
+ * so a new dividend doesn't count as "the data changed".
+ */
+export function pathHash(bars: PriceBar[]): string {
+  const bySym = new Map<string, PriceBar[]>()
+  for (const b of bars) {
+    if (!bySym.has(b.symbol)) bySym.set(b.symbol, [])
+    bySym.get(b.symbol)!.push(b)
+  }
+  const lines: string[] = []
+  const sig = (x: number) => Number(x.toPrecision(6))
+  for (const [sym, arr] of [...bySym.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const sorted = [...arr].sort((a, b) => a.date.localeCompare(b.date))
+    const base = sorted[0]?.close || 1
+    for (const b of sorted) lines.push(`${sym}|${b.date}|${sig(b.open / base)}|${sig(b.high / base)}|${sig(b.low / base)}|${sig(b.close / base)}`)
+  }
+  return createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 40)
+}
+
 /** PURE: daily returns from an equity curve (skips non-positive values). */
 export function equityReturns(curve: Array<{ value: number }> | null | undefined): number[] {
   const out: number[] = []

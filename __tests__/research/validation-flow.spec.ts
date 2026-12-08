@@ -39,7 +39,7 @@ vi.mock('@/lib/config/product-defaults', async (orig) => {
 
 import { advanceValidation, initialState, type ValidationContext, type ValidationState } from '@/lib/research/validation'
 import { mulberry32 } from '@/lib/research/permutation'
-import { dataHash } from '@/lib/research/trials'
+import { dataHash, pathHash } from '@/lib/research/trials'
 import { BaseStrategy, type ParamGrid, type StrategySignal } from '@/lib/strategies/base-strategy'
 import type { PriceBar } from '@/lib/backtester'
 
@@ -137,6 +137,24 @@ describe('validation stage machine', () => {
     expect(s.isDone).toBe(0)
     expect(s.reason).toContain('revised')
   })
+
+  it('a resumed run is not restarted by a moved fetch window or a dividend back-adjustment', async () => {
+    D.isPerms = 6; D.isMaxP = 1.01
+    const c0 = ctx({ hashBars: pathHash })
+    const first = await advanceValidation({ ...c0, deadline: Date.now() + 60_000 }, initialState('full', 1))
+    const atPerm: ValidationState = {
+      ...first, stage: 'perm_is', verdict: 'running', gates: first.gates.slice(0, 10),
+      isDone: 3, isBeats: 0, realIs: 1e9, wfDone: 0, holdoutEnd: null,
+      isDataHash: pathHash(bars.filter(b => b.date >= first.isStart! && b.date <= first.isEnd!)),
+    }
+    // Tomorrow: Yahoo rescaled all past prices for a new dividend, and the
+    // fetch now has extra older bars before isStart (and newer ones after isEnd).
+    const older: PriceBar[] = [{ ...bars[0], date: '2020-12-31' }]
+    const rescaled = [...older, ...bars].map(b => ({ ...b, open: b.open * 0.97, high: b.high * 0.97, low: b.low * 0.97, close: b.close * 0.97 }))
+    const s = await advanceValidation(ctx({ hashBars: pathHash, bars: rescaled }), atPerm)
+    expect(s.reason ?? '').not.toContain('revised')
+    expect(s.isDone).toBe(6)                       // carried on from 3
+  }, 60_000)
 
   it('once this strategy + symbols spent its locked-away data, a new idea waits for new data', async () => {
     const spentThrough = bars[bars.length - 6].date

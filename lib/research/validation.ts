@@ -129,7 +129,11 @@ export interface ValidationContext {
   deadline: number
   dataIssues: BarIssue[]
   quarantined: string[]
-  /** Hash function for the in-sample bars (injected so this module stays pure-ish). */
+  /**
+   * Hash of the in-sample price PATH (injected). Use pathHash: it ignores a
+   * constant rescaling of a symbol's history, which is what a new dividend's
+   * back-adjustment does, so a dividend doesn't restart a slow test.
+   */
   hashBars: (bars: PriceBar[]) => string
 }
 
@@ -307,6 +311,14 @@ async function walkForward(ctx: ValidationContext, bars: PriceBar[], testDays: n
 
 const datesOf = (bars: PriceBar[]) => [...new Set(bars.map(b => b.date))].sort()
 
+/**
+ * The pinned in-sample window [isStart, isEnd]. The fetch window moves every
+ * day ("the last 12 years"), so the slow stages must slice by BOTH ends or a
+ * resumed run would score different data.
+ */
+const pinned = (bars: PriceBar[], s: ValidationState) =>
+  bars.filter(b => (!s.isStart || b.date >= s.isStart) && (!s.isEnd || b.date <= s.isEnd))
+
 // ─── Stages ──────────────────────────────────────────────────────────────────
 
 function fail(state: ValidationState, gates: GateResult[]): ValidationState {
@@ -445,7 +457,7 @@ async function cheapStage(ctx: ValidationContext, s: ValidationState): Promise<V
 
 /** In-sample permutation: re-run the same search on shuffled paths. Resumable. */
 async function permIsStage(ctx: ValidationContext, s: ValidationState): Promise<ValidationState> {
-  const isBars = ctx.bars.filter(b => b.date <= (s.isEnd as string))
+  const isBars = pinned(ctx.bars, s)
   const total = VALIDATION_IS_PERMUTATIONS
   const allowed = maxBeatsAllowed(total, VALIDATION_IS_MAX_P)
   let { isDone, isBeats } = s
@@ -569,8 +581,7 @@ export async function advanceValidation(ctx: ValidationContext, state: Validatio
 
   // Resume guard: the slow stages must score the same data they started on.
   if ((s.stage === 'perm_is' || s.stage === 'perm_wf') && s.isEnd) {
-    const scored = ctx.bars.filter(b => b.date <= (s.isEnd as string))
-    if (ctx.hashBars(scored) !== s.isDataHash) {
+    if (ctx.hashBars(pinned(ctx.bars, s)) !== s.isDataHash) {
       s = {
         ...initialState(s.mode, s.seedBase),
         gates: s.mode === 'recheck' ? s.gates.filter(g => !g.name.startsWith('Weekly re-check')) : [],
@@ -583,7 +594,7 @@ export async function advanceValidation(ctx: ValidationContext, state: Validatio
     const before = s
     if (s.stage === 'cheap') s = s.mode === 'recheck' ? await recheckStage(ctx, s) : await cheapStage(ctx, s)
     else if (s.stage === 'perm_is') s = await permIsStage(ctx, s)
-    else if (s.stage === 'perm_wf') s = await permWfStage(ctx, s, ctx.bars.filter(b => b.date <= (s.isEnd as string)))
+    else if (s.stage === 'perm_wf') s = await permWfStage(ctx, s, pinned(ctx.bars, s))
     else if (s.stage === 'holdout') {
       s = await holdoutStage(ctx, s)
       if (s.waitUntil) break

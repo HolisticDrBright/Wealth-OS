@@ -1,5 +1,31 @@
 # Wealth OS Changelog
 
+## 2026-12-08 — Research gates: fixes from a self-review pass
+
+A separate self-review of the research-gates work (not an independent
+reviewer) found three ways the slow tests could misbehave in production:
+
+- **The fetch window moves daily** ("the last 12 years"), so the in-sample
+  data a permutation test started on changed every day and the resume guard
+  restarted it — on the 20-second daily budget it would never finish. The
+  in-sample window is now pinned at both ends, and a validation in progress
+  keeps fetching from its own start date.
+- **Dividends rescale history**: a new dividend's back-adjustment multiplies
+  every past price, which also looked like "data revised". The resume guard
+  now hashes the price PATH (`pathHash`: each symbol divided by its first
+  close), which a constant rescaling doesn't change; a real price change still
+  does.
+- **A late feed could fail a strategy for good**: research ran the staleness
+  check, so a few days' Yahoo lag could quarantine every symbol and give a
+  permanent "Clean data" failure. Research no longer checks staleness (it
+  judges history); live trading keeps its own staleness block.
+
+Migrations `20260704u` and `20260704v` were rehearsed on a disposable
+Postgres 16 with a minimal Supabase auth shim: both apply and re-apply
+cleanly; the service role writes and upserts idempotently; bad `source` /
+`combos` values are rejected; signed-in users can read but not insert,
+update or delete; anonymous users see nothing.
+
 ## 2026-12-08 — Research gates G+H+I: stamps, the morning brief, a guard hook
 
 - **Reproducibility**: backtests you run are stamped with the git commit and

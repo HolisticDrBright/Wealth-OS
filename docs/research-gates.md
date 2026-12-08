@@ -140,9 +140,10 @@ bankrupt (survivor bias) — the small, liquid ETF universes keep this small.
 ## Reproducibility and guardrails
 
 - Every validation and every backtest you run is stamped with the git commit
-  that computed it and a hash of the exact price bars it used (trial rows;
-  backtest job `metadata.codeVersion` / `metadata.dataHash`), so any number
-  can be rebuilt.
+  that computed it and a hash of the price data it used (trial rows: a hash
+  of the in-sample price path, unchanged by dividend back-adjustment;
+  backtest job `metadata.codeVersion` / `metadata.dataHash`: the exact bars),
+  so any number can be rebuilt.
 - A Claude Code hook (`.claude/hooks/guard.sh`, registered in
   `.claude/settings.json`) blocks Claude from editing an applied migration or
   writing a secrets file (`.env`, `.env.local`, …). New migrations and

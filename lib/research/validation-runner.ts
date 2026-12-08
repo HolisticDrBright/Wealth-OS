@@ -23,7 +23,7 @@ import type { PriceBar } from '@/lib/backtester'
 import { getBarsAdjusted } from '@/lib/market-data'
 import { checkBars, calendarFor, type BarIssue } from '@/lib/data/bar-checks'
 import { oneWayCostBps } from '@/lib/costs/transaction-costs'
-import { trialFingerprint, loadTrialStats, logTrial, codeVersion, dataHash, type TrialSource } from './trials'
+import { trialFingerprint, loadTrialStats, logTrial, codeVersion, pathHash, type TrialSource } from './trials'
 import { advanceValidation, initialState, type ValidationState } from './validation'
 import { expectedProfile } from '@/lib/strategies/drift'
 import {
@@ -237,9 +237,12 @@ async function pickWork(supabase: SupabaseClient, now: Date): Promise<WorkItem |
 }
 
 /** Real adjusted bars for a universe, with missing symbols reported (never invented). */
-async function fetchUniverse(universe: string[], now: Date): Promise<{ bars: PriceBar[]; missing: BarIssue[] }> {
+async function fetchUniverse(universe: string[], now: Date, pinnedStart?: string | null): Promise<{ bars: PriceBar[]; missing: BarIssue[] }> {
   const end = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10)
-  const start = new Date(now.getTime() - VALIDATION_HISTORY_YEARS * 365.25 * 86_400_000).toISOString().slice(0, 10)
+  const rolling = new Date(now.getTime() - VALIDATION_HISTORY_YEARS * 365.25 * 86_400_000).toISOString().slice(0, 10)
+  // A validation in progress keeps the history it started with, even as the
+  // rolling window moves on.
+  const start = pinnedStart && pinnedStart < rolling ? pinnedStart : rolling
   const results = await Promise.all(universe.map(async sym => ({ sym, bars: await getBarsAdjusted(sym, start, end).catch(() => []) })))
   const bars: PriceBar[] = []
   const missing: BarIssue[] = []
@@ -306,12 +309,15 @@ export async function runResearchValidation(
     const { plan } = item
     log(`→ ${plan.strategy.id} [${item.state.mode}] stage ${item.state.stage} on ${plan.universe.join(', ')}`)
 
-    const { bars, missing } = await fetchUniverse(plan.universe, now)
+    const { bars, missing } = await fetchUniverse(plan.universe, now, item.state.isStart)
     if (!bars.length) {
       note = 'No price data reachable right now — validation will retry next run.'
       break
     }
-    const check = checkBars(bars, { assetClass: plan.assetClass, asOf: today(now) })
+    // No staleness check here: research judges history, and a feed that is a
+    // few days behind must never fail a strategy permanently. (Live trading
+    // has its own staleness block — lib/risk/risk-units getDataHealth.)
+    const check = checkBars(bars, { assetClass: plan.assetClass })
     const issues = [...missing, ...check.issues]
     dataIssues.push(...issues)
     const stats = await loadTrialStats(supabase)
@@ -324,7 +330,7 @@ export async function runResearchValidation(
         costBps: oneWayCostBps(plan.assetClass), nTrials: stats?.trials ?? plan.combos, srVariance: stats?.srVariance ?? null,
         lastHoldoutEnd: await familyHoldoutEnd(supabase, plan, plan.fingerprint),
         today: today(now), deadline, dataIssues: issues,
-        quarantined: [...missing.map(m => m.symbol), ...check.quarantined], hashBars: dataHash,
+        quarantined: [...missing.map(m => m.symbol), ...check.quarantined], hashBars: pathHash,
       }, item.state)
     } catch (e) {
       state = { ...item.state, stage: 'done', verdict: 'error', reason: `Validation crashed: ${e instanceof Error ? e.message : String(e)}` }

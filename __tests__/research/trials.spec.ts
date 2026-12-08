@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  trialFingerprint, trialStatsFrom, luckFamilySize, dataHash, equityReturns, canonicalJson,
+  trialFingerprint, trialStatsFrom, luckFamilySize, dataHash, equityReturns, canonicalJson, pathHash,
 } from '@/lib/research/trials'
 import { evaluatePaperToLive } from '@/lib/strategies/promotion-gates'
 
@@ -61,6 +61,13 @@ describe('reproducibility stamps', () => {
   it('the data hash ignores row order but changes when any price changes', () => {
     expect(dataHash(bars)).toBe(dataHash([...bars].reverse()))
     expect(dataHash([{ ...bars[0], close: 1.51 }, bars[1]])).not.toBe(dataHash(bars))
+  })
+
+  it('the path hash ignores a per-symbol rescaling (dividend back-adjustment) but not a real price change', () => {
+    const scaled = bars.map(b => b.symbol === 'SPY'
+      ? { ...b, open: b.open * 0.98, high: b.high * 0.98, low: b.low * 0.98, close: b.close * 0.98 } : b)
+    expect(pathHash(scaled)).toBe(pathHash(bars))
+    expect(pathHash([{ ...bars[0], high: 2.5 }, bars[1]])).not.toBe(pathHash(bars))
   })
 
   it('daily returns come from the equity curve', () => {
