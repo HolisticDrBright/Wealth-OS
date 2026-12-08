@@ -39,6 +39,7 @@ import { luckThreshold, tStat } from '@/lib/strategies/luck'
 import { deflatedSharpe, perPeriodSharpe } from '@/lib/stats/deflated-sharpe'
 import { permuteBars, permutationP, maxBeatsAllowed } from '@/lib/research/permutation'
 import { equityReturns } from '@/lib/research/trials'
+import { liquidityFrom, capacityUsd } from '@/lib/costs/impact'
 import type { BarIssue, Calendar } from '@/lib/data/bar-checks'
 import {
   DSR_MIN, LUCK_FAMILY_ALPHA,
@@ -47,7 +48,7 @@ import {
   VALIDATION_SUSPICIOUS_IS_SHARPE, VALIDATION_WF_TRAIN_DAYS, VALIDATION_WF_WINDOWS,
   VALIDATION_WF_MIN_TEST_DAYS, VALIDATION_WF_MIN_PROFITABLE, VALIDATION_WF_MIN_ROBUSTNESS, VALIDATION_PLATEAU_MIN_RATIO,
   VALIDATION_IS_PERMUTATIONS, VALIDATION_IS_MAX_P, VALIDATION_WF_PERMUTATIONS,
-  VALIDATION_WF_MAX_P_SHORT, VALIDATION_WF_MAX_P_LONG,
+  VALIDATION_WF_MAX_P_SHORT, VALIDATION_WF_MAX_P_LONG, IMPACT_Y,
 } from '@/lib/config/product-defaults'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -105,6 +106,8 @@ export interface ValidationState {
   roundTrips: number | null
   expectation: Expectation | null
   dataIssues: BarIssue[]
+  /** Order size (USD) at which market impact alone would eat the average per-trade edge. */
+  capacityUsd?: number | null
 }
 
 export interface ValidationContext {
@@ -137,7 +140,7 @@ export function initialState(mode: 'full' | 'recheck', seedBase: number): Valida
     chosenParams: null, isDataHash: null, seedBase,
     realIs: null, isDone: 0, isBeats: 0, realWf: null, wfDone: 0, wfBeats: 0, wfYears: 0,
     waitUntil: null, holdoutEnd: null, sharpePerPeriod: null, periods: null, roundTrips: null,
-    expectation: null, dataIssues: [],
+    expectation: null, dataIssues: [], capacityUsd: null,
   }
 }
 
@@ -263,7 +266,7 @@ interface RunOut { sharpe: number; totalReturnPct: number; roundTrips: number; r
 async function backtest(ctx: ValidationContext, bars: PriceBar[], params: Record<string, number> | null, costBps: number): Promise<RunOut> {
   const strategy = params && Object.keys(params).length ? ctx.strategy.withParams(params) : ctx.strategy
   const symbols = [...new Set(bars.map(b => b.symbol))]
-  const { result, error } = await runBacktest({ job: jobFor(ctx.strategy.id, bars, symbols), bars, oneWayCostBps: costBps, strategy })
+  const { result, error } = await runBacktest({ job: jobFor(ctx.strategy.id, bars, symbols), bars, oneWayCostBps: costBps, impactCoefficient: IMPACT_Y, strategy })
   if (error) throw new Error(error)
   return {
     sharpe: result.sharpe_ratio ?? 0,
@@ -298,7 +301,7 @@ async function walkForward(ctx: ValidationContext, bars: PriceBar[], testDays: n
   const symbols = [...new Set(bars.map(b => b.symbol))]
   return runWalkForward({
     job: jobFor(ctx.strategy.id, bars, symbols), bars, strategy: withGrid(ctx),
-    trainDays: VALIDATION_WF_TRAIN_DAYS, testDays, oneWayCostBps: ctx.costBps,
+    trainDays: VALIDATION_WF_TRAIN_DAYS, testDays, oneWayCostBps: ctx.costBps, impactCoefficient: IMPACT_Y,
   })
 }
 
@@ -411,6 +414,16 @@ async function cheapStage(ctx: ValidationContext, s: ValidationState): Promise<V
 
   const ppy = periodsPerYearFor(ctx.calendar)
   const oosTrades = wf.windows.flatMap(w => tradeReturnsFrom(w.testResult.trade_log))
+
+  // Capacity: the order size at which square-root impact alone eats the
+  // average per-trade edge (median liquidity across the symbols tested).
+  const isTrades = tradeReturnsFrom(run.trades)
+  const edgeBps = isTrades.length ? (isTrades.reduce((a, r) => a + r, 0) / isTrades.length) * 10_000 : 0
+  const liqs = symbolsLeft
+    .map(sym => liquidityFrom(isBars.filter(b => b.symbol === sym)))
+    .filter((x): x is { advUsd: number; dailyVol: number } => !!x)
+  const median = (xs: number[]) => { const v = [...xs].sort((a, b) => a - b); return v[Math.floor(v.length / 2)] }
+  const capUsd = liqs.length ? capacityUsd(edgeBps, median(liqs.map(l => l.advUsd)), median(liqs.map(l => l.dailyVol))) : null
   const next: ValidationState = {
     ...s, gates, dataIssues,
     isStart: split.isStart, isEnd: split.isEnd, testDays,
@@ -424,6 +437,7 @@ async function cheapStage(ctx: ValidationContext, s: ValidationState): Promise<V
     periods: run.returns.length,
     roundTrips: run.roundTrips,
     expectation: { tradeReturns: oosTrades.slice(-500), oosSharpe: wf.avgOutOfSample.sharpe },
+    capacityUsd: capUsd,
   }
   if (gates.some(g => !g.pass)) return fail(next, gates)
   return { ...next, stage: 'perm_is' }

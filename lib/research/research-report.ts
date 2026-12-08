@@ -34,6 +34,8 @@ export interface ResearchIdea {
   gates: GateResult[]
   progress: string | null
   when: string | null
+  /** Order size at which market impact alone would eat the edge (USD). */
+  capacityUsd: number | null
 }
 
 export interface ResearchReport {
@@ -92,6 +94,7 @@ export function researchReport(rows: ReportTrialRow[]): ResearchReport {
       gates: r.gates ?? [],
       progress: r.verdict === 'running' ? progressText(r.progress) : null,
       when: r.tested_at ?? r.updated_at,
+      capacityUsd: typeof r.progress?.capacityUsd === 'number' ? r.progress.capacityUsd : null,
     }))
     .sort((a, b) => (b.when ?? '').localeCompare(a.when ?? ''))
 

@@ -128,6 +128,32 @@ export const DEFAULT_ANNUAL_VOL: Record<string, number> = {
 export const VOL_FLOOR_ANNUAL = 0.05
 
 /**
+ * Product default: RiskMetrics decay for the fast (EWMA) volatility estimate
+ * — forgets old returns with a half-life of about 11 days. Sizing uses the
+ * LARGER of it and plain realized volatility, so a sudden volatility spike
+ * shrinks positions at once; a calm spell never grows them.
+ */
+export const VOL_EWMA_LAMBDA = 0.94
+
+// ─── Size-dependent trading cost (paper review) ──────────────────────────────
+
+/**
+ * Product default: the square-root impact law's constant Y (of order one):
+ * an order of Q against daily volume V in a market that moves σ a day costs
+ * about Y·σ·√(Q/V) on top of fees and the spread.
+ */
+export const IMPACT_Y = 1
+
+/**
+ * Product default: a new position is shrunk so its expected impact stays at
+ * or below this (bps, one way). Only binds in thin markets.
+ */
+export const IMPACT_MAX_BPS = 50
+
+/** Product default: days of history used for average daily dollar volume and daily volatility in the impact estimate. */
+export const IMPACT_LOOKBACK_DAYS = 20
+
+/**
  * Product default: the reference volatility that turns Explore's dollar cap
  * into a risk budget (Explore risk budget = Explore cap dollars × this).
  * Roughly a broad stock index's annual volatility.

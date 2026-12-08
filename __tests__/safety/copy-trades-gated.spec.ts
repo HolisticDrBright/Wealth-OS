@@ -63,7 +63,7 @@ vi.mock('@/lib/risk/risk-units', async (orig) => {
   const real = await orig<typeof import('@/lib/risk/risk-units')>()
   // No network in tests: vol falls back to the default, and the data check
   // sees no series (nothing to judge → allowed).
-  return { ...real, getAnnualVol: async (_s: string, cls: string) => real.resolveVol(cls, []), getDataHealth: async () => ({ ok: true, reason: null }) }
+  return { ...real, getAnnualVol: async (_s: string, cls: string) => real.resolveVol(cls, []), getDataHealth: async () => ({ ok: true, reason: null }), fetchDailySeries: async () => [] }
 })
 
 import { POST } from '@/app/api/execute-copy-trades/route'

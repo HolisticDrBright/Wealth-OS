@@ -27,6 +27,8 @@ export interface WalkForwardConfig {
   oneWayCostBps?: number
   /** Strategy override (defaults to job.strategy_id, then 'momentum'). */
   strategy?: BaseStrategy
+  /** Square-root impact constant forwarded to every backtest (0 = off). */
+  impactCoefficient?: number
 }
 
 export interface WalkForwardWindow {
@@ -78,7 +80,7 @@ async function resolveBaseStrategy(job: BacktestJob, override?: BaseStrategy): P
 }
 
 export async function runWalkForward(config: WalkForwardConfig): Promise<WalkForwardOutput> {
-  const { job, bars, trainDays = 252, testDays = 63, oneWayCostBps } = config
+  const { job, bars, trainDays = 252, testDays = 63, oneWayCostBps, impactCoefficient } = config
 
   const baseStrategy = await resolveBaseStrategy(job, config.strategy)
   const grid = baseStrategy?.paramGrid() ?? null
@@ -109,7 +111,7 @@ export async function runWalkForward(config: WalkForwardConfig): Promise<WalkFor
       let best: { result: Omit<BacktestResult, 'id' | 'created_at'>; params: Record<string, number> } | null = null
       for (const params of combos) {
         const candidate = baseStrategy.withParams(params)
-        const out = await runBacktest({ job: trainJob, bars: trainBars, oneWayCostBps, strategy: candidate })
+        const out = await runBacktest({ job: trainJob, bars: trainBars, oneWayCostBps, impactCoefficient, strategy: candidate })
         if (!best || (out.result.sharpe_ratio ?? 0) > (best.result.sharpe_ratio ?? 0)) {
           best = { result: out.result, params }
         }
@@ -119,11 +121,11 @@ export async function runWalkForward(config: WalkForwardConfig): Promise<WalkFor
       testStrategy = baseStrategy.withParams(best!.params)
     } else {
       // ── No tunables: plain out-of-sample split on the same rule ────────────
-      const trainOut = await runBacktest({ job: trainJob, bars: trainBars, oneWayCostBps, strategy: testStrategy })
+      const trainOut = await runBacktest({ job: trainJob, bars: trainBars, oneWayCostBps, impactCoefficient, strategy: testStrategy })
       trainResult = trainOut.result
     }
 
-    const testOut = await runBacktest({ job: testJob, bars: testBars, oneWayCostBps, strategy: testStrategy })
+    const testOut = await runBacktest({ job: testJob, bars: testBars, oneWayCostBps, impactCoefficient, strategy: testStrategy })
 
     windows.push({
       trainStart, trainEnd, testStart, testEnd,

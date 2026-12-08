@@ -1,5 +1,19 @@
 # Wealth OS Changelog
 
+## 2026-12-08 — Research gates E+F: faster volatility, size-dependent costs
+
+- **Sizing volatility = max(realized, EWMA)** (`ewmaVolFromCloses`,
+  `VOL_EWMA_LAMBDA` 0.94): a volatility spike shrinks risk-unit sizing within
+  days; calm never grows it.
+- **Square-root impact** (`lib/costs/impact.ts`, `IMPACT_Y` 1): `runBacktest`
+  takes an opt-in `impactCoefficient` charged on every fill from the 20 bars
+  BEFORE the fill (no look-ahead); the Backtests API, walk-forward and research
+  validation turn it on. Paper positions and copies are shrunk so expected
+  impact stays ≤ `IMPACT_MAX_BPS` (50); unknown liquidity leaves them alone.
+- **Capacity** per validated idea (median liquidity of its symbols) on the
+  Research gates page.
+- Daily bars for sizing and data checks now keep OHLCV (volume included).
+
 ## 2026-12-08 — Research gates D: no trades on bad prices; a cap on open positions
 
 - **Data check before every new position** (paper strategies and copies):

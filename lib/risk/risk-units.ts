@@ -3,8 +3,9 @@
  *
  *   risk units = notional × annualized volatility
  *
- * Volatility is the instrument's realized volatility from daily closes when
- * at least VOL_MIN_OBSERVATIONS daily returns exist, otherwise a conservative
+ * Volatility is the larger of the instrument's realized volatility and its
+ * fast EWMA (λ = VOL_EWMA_LAMBDA) volatility from daily closes when at least
+ * VOL_MIN_OBSERVATIONS daily returns exist, otherwise a conservative
  * per-asset-class default (DEFAULT_ANNUAL_VOL). Binary prediction markets
  * use the stake as the maximum loss (risk units = stake). Options always use
  * the conservative default (an option can lose its whole premium).
@@ -18,7 +19,7 @@
 
 import {
   VOL_MIN_OBSERVATIONS, VOL_LOOKBACK_DAYS, DEFAULT_ANNUAL_VOL, VOL_FLOOR_ANNUAL,
-  EXPLORE_RISK_REFERENCE_VOL, MAX_POSITION_RISK_SHARE, DATA_BLOCK_RECENT_DAYS,
+  EXPLORE_RISK_REFERENCE_VOL, MAX_POSITION_RISK_SHARE, DATA_BLOCK_RECENT_DAYS, VOL_EWMA_LAMBDA,
 } from '@/lib/config/product-defaults'
 import type { PriceBar } from '@/lib/backtester'
 import { checkSymbolBars } from '@/lib/data/bar-checks'
@@ -70,7 +71,27 @@ export function realizedVolFromCloses(closes: number[], assetClass: string | nul
   return { vol: Math.sqrt(variance) * Math.sqrt(periodsPerYear(assetClass)), observations: rets.length }
 }
 
-/** PURE: pick the volatility the gates use, from whatever history is available. */
+/**
+ * Annualized EWMA (RiskMetrics) volatility from daily closes: zero-mean daily
+ * returns, σ²ₜ = λσ²ₜ₋₁ + (1−λ)r²ₜ₋₁, seeded with the first returns' mean
+ * square. Reacts to a volatility spike within days. Null with < 2 returns.
+ */
+export function ewmaVolFromCloses(closes: number[], assetClass: string | null | undefined, lambda = VOL_EWMA_LAMBDA): number | null {
+  const clean = closes.filter(c => Number.isFinite(c) && c > 0)
+  const rets: number[] = []
+  for (let i = 1; i < clean.length; i++) rets.push(clean[i] / clean[i - 1] - 1)
+  if (rets.length < 2) return null
+  const seedN = Math.min(10, rets.length)
+  let v = rets.slice(0, seedN).reduce((s, r) => s + r * r, 0) / seedN
+  for (const r of rets.slice(seedN)) v = lambda * v + (1 - lambda) * r * r
+  return Math.sqrt(v) * Math.sqrt(periodsPerYear(assetClass))
+}
+
+/**
+ * PURE: pick the volatility the gates use, from whatever history is
+ * available: the LARGER of plain realized volatility and the fast EWMA
+ * estimate (so a spike shrinks size at once, a calm spell never grows it).
+ */
 export function resolveVol(assetClass: string | null | undefined, closes: number[]): VolEstimate {
   const c = toRiskClass(assetClass)
   if (c === 'polymarket') return { vol: 1, source: 'binary', observations: 0 }
@@ -79,7 +100,8 @@ export function resolveVol(assetClass: string | null | undefined, closes: number
   if (vol == null || observations < VOL_MIN_OBSERVATIONS) {
     return { vol: defaultVol(c), source: 'default', observations }
   }
-  return { vol: Math.max(VOL_FLOOR_ANNUAL, vol), source: 'realized', observations }
+  const ewma = ewmaVolFromCloses(closes, c) ?? 0
+  return { vol: Math.max(VOL_FLOOR_ANNUAL, vol, ewma), source: 'realized', observations }
 }
 
 export function riskUnits(notionalUsd: number, vol: number): number {

@@ -23,7 +23,8 @@ import {
 import { getBroker, type BrokerCache } from '@/lib/brokers/BrokerFactory'
 import { preExecutionGuard, DEFAULT_MANUAL_EDGE } from '@/lib/broker-adapters/execution-guard'
 import { exploreCapAllows, logExploreCapBlock, getExploreUsage } from '@/lib/explore/cap'
-import { getAnnualVol, defaultVol, capToRiskCeiling, getDataHealth } from '@/lib/risk/risk-units'
+import { getAnnualVol, defaultVol, capToRiskCeiling, getDataHealth, fetchDailySeries } from '@/lib/risk/risk-units'
+import { capToImpact } from '@/lib/costs/impact'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -256,6 +257,19 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
             }
             approvedNotional = Math.floor(ceiling.notionalUsd * 100) / 100
           }
+        }
+      }
+
+      // Size-dependent cost (paper review): shrink a copy whose expected
+      // market impact would exceed IMPACT_MAX_BPS (thin markets only).
+      {
+        const impact = capToImpact(approvedNotional, await fetchDailySeries(trade.symbol, trade.asset_class).catch(() => []))
+        if (impact.capped) {
+          if (impact.notionalUsd < 1) {
+            errors.push(`${trade.symbol}: blocked — impact_cap: trades too thinly for even $1 without moving its price`)
+            continue
+          }
+          approvedNotional = Math.floor(impact.notionalUsd * 100) / 100
         }
       }
 

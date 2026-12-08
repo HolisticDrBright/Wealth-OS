@@ -19,6 +19,7 @@
 import type { BacktestJob, BacktestResult, BacktestTrade } from './types'
 import type { BaseStrategy, StrategySignal } from './strategies/base-strategy'
 import type { PitStore } from './data/pit'
+import { impactFraction, liquidityFrom } from './costs/impact'
 
 export interface PriceBar {
   date: string        // YYYY-MM-DD
@@ -46,6 +47,13 @@ export interface BacktestConfig {
    * ('momentum' when unset).
    */
   strategy?: BaseStrategy
+  /**
+   * Square-root impact constant Y (lib/costs/impact.ts). When > 0, every
+   * fill also pays Y·σ_d·√(order / average daily dollar volume), estimated
+   * from the 20 bars BEFORE the fill (no look-ahead); symbols without volume
+   * pay none. Default 0 — the flat fee + half-spread only.
+   */
+  impactCoefficient?: number
   /**
    * Point-in-time fact store: per-symbol metadata is assembled AS-OF each
    * bar date — facts ingested later are invisible to earlier decisions
@@ -210,6 +218,21 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestOutpu
     arr.sort((a, b) => a.date.localeCompare(b.date))
   }
 
+  // Size-dependent impact (optional): liquidity from the bars BEFORE a fill.
+  const impactY = config.impactCoefficient ?? 0
+  const idxBySymDate = new Map<string, Map<string, number>>()
+  if (impactY > 0) {
+    for (const [sym, arr] of barsBySymbol) idxBySymDate.set(sym, new Map(arr.map((b, i) => [b.date, i])))
+  }
+  function impactAt(sym: string, date: string, notional: number): number {
+    if (!(impactY > 0)) return 0
+    const arr = barsBySymbol.get(sym)
+    const idx = idxBySymDate.get(sym)?.get(date)
+    if (!arr || idx == null) return 0
+    const liq = liquidityFrom(arr.slice(Math.max(0, idx - 21), idx))
+    return liq ? Math.min(0.5, impactFraction(notional, liq.advUsd, liq.dailyVol, impactY)) : 0
+  }
+
   const allDates = [...new Set(bars.map(b => b.date))].sort()
   const barsByDateSym: Map<string, Map<string, PriceBar>> = new Map()
   for (const bar of bars) {
@@ -256,7 +279,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestOutpu
           const pos = positions.get(order.symbol)
           if (!pos || pos.quantity <= 0) continue
           const sellQty = Math.min(order.quantity ?? pos.quantity, pos.quantity)
-          const fillPrice = bar.open * (1 - costFrac)
+          const fillPrice = bar.open * (1 - costFrac - impactAt(order.symbol, date, sellQty * bar.open))
           const proceeds = sellQty * fillPrice
           const pnl = proceeds - sellQty * pos.avg_cost
           cash += proceeds
@@ -266,7 +289,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestOutpu
         } else {
           const notional = Math.min(order.notionalUsd ?? 0, cash)
           if (notional < 50) continue
-          const fillPrice = bar.open * (1 + costFrac)
+          const fillPrice = bar.open * (1 + costFrac + impactAt(order.symbol, date, notional))
           const qty = notional / fillPrice
           cash -= notional
           const existing = positions.get(order.symbol)

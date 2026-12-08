@@ -8,6 +8,7 @@ import { runWalkForward, runMonteCarlo, type WalkForwardConfig } from '@/lib/bac
 import { computePortfolioReturns } from '@/lib/risk-engine'
 import { getBarsForSymbolsWithSource } from '@/lib/market-data'
 import { checkBars } from '@/lib/data/bar-checks'
+import { IMPACT_Y } from '@/lib/config/product-defaults'
 import { logAudit } from '@/lib/audit-log'
 import { logTrial, trialFingerprint, codeVersion, dataHash, equityReturns } from '@/lib/research/trials'
 import { perPeriodSharpe } from '@/lib/stats/deflated-sharpe'
@@ -127,6 +128,8 @@ export async function POST(req: NextRequest) {
     const costClass = asset_class === 'stock' ? 'stocks' : asset_class
     const { result, error: btError } = await runBacktest({
       job: typedJob, bars, oneWayCostBps: oneWayCostBps(costClass),
+      // Bigger orders move the price: charge the square-root impact too.
+      impactCoefficient: IMPACT_Y,
     })
 
     if (btError) {
@@ -151,7 +154,7 @@ export async function POST(req: NextRequest) {
     // Optional: walk-forward analysis
     let walkForwardOutput = null
     if (run_walk_forward) {
-      const wfConfig: WalkForwardConfig = { job: typedJob, bars, oneWayCostBps: oneWayCostBps(costClass) }
+      const wfConfig: WalkForwardConfig = { job: typedJob, bars, oneWayCostBps: oneWayCostBps(costClass), impactCoefficient: IMPACT_Y }
       walkForwardOutput = await runWalkForward(wfConfig).catch(() => null)
     }
 
