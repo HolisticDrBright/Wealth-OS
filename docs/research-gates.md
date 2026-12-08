@@ -103,6 +103,18 @@ Backtests you run now say when a symbol had no real data and was filled with
 synthetic (random) prices, list price-data issues, and note survivor bias
 for stock universes.
 
+## Sizing and trading costs
+
+- **Volatility for sizing** is the larger of plain realized volatility and a
+  fast EWMA estimate (λ = 0.94, half-life about 11 days), so a sudden spike
+  shrinks new positions within days; a calm spell never grows them.
+- **Costs grow with order size** (square-root law: impact ≈ σ_d·√(order /
+  daily dollar volume)). Backtests and validation charge it on every fill,
+  estimated from the 20 bars before the fill. New paper positions and copies
+  are shrunk so expected impact stays under 50 bps — this only binds in thin
+  markets. Validation reports each strategy's **capacity**: the order size at
+  which impact alone would eat its average edge.
+
 ## Data
 
 Validation uses real, dividend- and split-adjusted daily bars from Yahoo.

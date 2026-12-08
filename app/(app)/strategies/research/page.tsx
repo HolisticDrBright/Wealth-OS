@@ -94,6 +94,11 @@ export default async function ResearchPage() {
                     {idea.when && <span className="ml-auto text-xs text-text-1">{idea.when.slice(0, 10)}</span>}
                   </summary>
                   {(idea.reason || idea.progress) && <p className="mt-2 text-sm text-text-1">{idea.progress ?? idea.reason}</p>}
+                  {idea.capacityUsd != null && (
+                    <p className="mt-1 text-xs text-text-1">
+                      Capacity: around ${Math.round(idea.capacityUsd).toLocaleString()} per trade before market impact eats the average edge.
+                    </p>
+                  )}
                   {idea.gates.length > 0 && (
                     <div className="mt-3 overflow-x-auto">
                       <table className="w-full min-w-[640px] text-left text-xs">

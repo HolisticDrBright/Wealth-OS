@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getExploreUsage, exploreCapVerdict, logExploreCapBlock } from '@/lib/explore/cap'
-import { getAnnualVol, defaultVol, riskUnits, capToRiskCeiling, type VolEstimate, getDataHealth } from '@/lib/risk/risk-units'
+import { getAnnualVol, defaultVol, riskUnits, capToRiskCeiling, type VolEstimate, getDataHealth, fetchDailySeries } from '@/lib/risk/risk-units'
+import { capToImpact } from '@/lib/costs/impact'
 import { ALL_STRATEGIES } from '@/lib/strategies/all-pipeline-strategies'
 import { CIODecisionEngine } from '@/lib/agents/cio-decision-engine'
 import { PaperBroker } from './PaperBroker'
@@ -248,6 +249,25 @@ export async function runPaperTradingPass(
                 fraction: gatedSize.notionalUsd > 0 ? gatedSize.fraction * (ceiling.notionalUsd / gatedSize.notionalUsd) : 0,
                 rationale: `${gatedSize.rationale} | risk ceiling: ${Math.round(vol.vol * 100)}% vol (${vol.source}) → max $${Math.round(ceiling.ceilingUsd)}`,
               }
+            }
+          }
+
+          // Size-dependent cost (paper review): shrink an order whose expected
+          // market impact (square-root law) would exceed IMPACT_MAX_BPS. Only
+          // binds in thin markets; unknown liquidity leaves it unchanged.
+          const impact = capToImpact(gatedSize.notionalUsd, await fetchDailySeries(opp.symbol, opp.assetClass).catch(() => []))
+          if (impact.capped) {
+            if (impact.notionalUsd < 1) {
+              const reason = `impact_cap: ${opp.symbol} trades too thinly for even $1 without moving its price.`
+              skipped.positionCapBlocked++
+              skippedDetails.push(skipDetail(key, opp.symbol, opp.assetClass, 'impactCapBlocked', reason, opp.direction, opp.id))
+              continue
+            }
+            gatedSize = {
+              ...gatedSize,
+              notionalUsd: impact.notionalUsd,
+              fraction: gatedSize.notionalUsd > 0 ? gatedSize.fraction * (impact.notionalUsd / gatedSize.notionalUsd) : 0,
+              rationale: `${gatedSize.rationale} | impact cap: max $${Math.round(impact.maxUsd ?? 0)} in this market`,
             }
           }
 
