@@ -1,5 +1,18 @@
 # Wealth OS Changelog
 
+## 2026-12-08 — Research gates C: paper must match walk-forward
+
+- **New retirement rule `drifted_from_backtest`** (`lib/strategies/drift.ts`):
+  with at least `DRIFT_MIN_TRADES` (30) closed paper trades, a strategy whose
+  per-trade Sharpe after costs is under `DRIFT_MIN_SHARPE_RATIO` (½) of its
+  walk-forward test's, or whose drawdown is over `DRIFT_MAX_DRAWDOWN_MULTIPLE`
+  (2×) the test's, has its paper trading switched off — logged and alerted
+  like the other retirement rules. Never a maturity change, never more trading.
+- **Expectations** (`strategy_expectations`, migration `20260704v`): a
+  validation pass records its walk-forward test windows' per-trade returns;
+  the tier-1 runner can record its backtest's with `--save-expectations`.
+  Strategies without one are not judged by this rule.
+
 ## 2026-12-08 — Research gates B: the validation loop
 
 From the hedge-fund paper and the "24/7 strategies" article. The loop's job is

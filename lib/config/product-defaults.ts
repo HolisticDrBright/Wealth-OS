@@ -247,6 +247,18 @@ export const RETIRE_EVIDENCE_DEADLINE_DAYS = 365
  */
 export const LUCK_FAMILY_ALPHA = 0.05
 
+/**
+ * Product default: "paper must match walk-forward". Once a strategy has this
+ * many closed paper trades and an expectation on file with at least as many…
+ */
+export const DRIFT_MIN_TRADES = 30
+
+/** Product default: …paper per-trade Sharpe below this share of the expected one switches it off… */
+export const DRIFT_MIN_SHARPE_RATIO = 0.5
+
+/** Product default: …and so does a paper drawdown more than this many times the expected one. */
+export const DRIFT_MAX_DRAWDOWN_MULTIPLE = 2
+
 // ─── Research gates: count every idea, reject lucky ones (paper review) ──────
 // Every gate below can only BLOCK a strategy or a research idea. None of them
 // changes a maturity status — promotion stays a manual registry edit.

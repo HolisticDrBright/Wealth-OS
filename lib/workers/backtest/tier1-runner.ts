@@ -5,7 +5,7 @@
  * and records whether the subsequent price move validated the signal.
  *
  * Usage (CLI):
- *   npx tsx lib/workers/backtest/tier1-runner.ts [--days=90] [--strategy=all]
+ *   npx tsx lib/workers/backtest/tier1-runner.ts [--days=90] [--strategy=all] [--save-expectations]
  *
  * Output: JSON written to backtest-results/tier1-{date}.json
  *         Aggregate report printed to stdout
@@ -241,7 +241,7 @@ if (require.main === module || (typeof process !== 'undefined' && process.argv[1
   const args = Object.fromEntries(process.argv.slice(2).map(a => a.replace('--', '').split('=')))
   const days = parseInt(String(args.days ?? '90'), 10)
 
-  runTier1Backtest(days).then(({ trades, results }) => {
+  runTier1Backtest(days).then(async ({ trades, results }) => {
     console.log('\n=== TIER 1 BACKTEST RESULTS ===\n')
     for (const r of results) {
       console.log(`${r.displayName}:`)
@@ -254,5 +254,25 @@ if (require.main === module || (typeof process !== 'undefined' && process.argv[1
     const file = `${dir}/tier1-${new Date().toISOString().split('T')[0]}.json`
     fs.writeFileSync(file, JSON.stringify({ trades, results }, null, 2))
     console.log(`\nResults written to ${file}`)
+
+    // --save-expectations: record each strategy's per-trade returns as what
+    // paper trading should look like (the weekly retirement review switches a
+    // strategy off when paper drifts from it). Opt-in: this is a plain
+    // backtest, not a walk-forward, so it is a stricter yardstick.
+    if ('save-expectations' in args) {
+      const { expectedProfile } = await import('@/lib/strategies/drift')
+      const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '', process.env.SUPABASE_SERVICE_ROLE_KEY ?? '')
+      for (const r of results) {
+        const rets = trades.filter(t => t.strategyKey === r.strategyKey && t.actualReturn != null).map(t => t.actualReturn as number)
+        if (!rets.length) continue
+        const prof = expectedProfile(rets)
+        const { error } = await supabase.from('strategy_expectations').upsert({
+          strategy_key: r.strategyKey, source: 'tier1_backtest', trade_returns: rets.slice(-500),
+          per_trade_sharpe: prof.perTradeSharpe, max_drawdown: prof.maxDrawdown, trades: prof.trades,
+          recorded_at: new Date().toISOString(),
+        }, { onConflict: 'strategy_key' })
+        console.log(error ? `  expectation for ${r.strategyKey} not saved: ${error.message}` : `  expectation saved for ${r.strategyKey}`)
+      }
+    }
   }).catch(console.error)
 }

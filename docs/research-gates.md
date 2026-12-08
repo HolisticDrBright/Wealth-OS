@@ -73,6 +73,23 @@ result was luck.
 
 Every threshold is a product default in `lib/config/product-defaults.ts`.
 
+## After research: paper must match walk-forward
+
+When a strategy passes, the per-trade returns of its walk-forward test
+windows are saved as what paper trading *should* look like
+(`strategy_expectations`). The weekly retirement review then switches a
+paper strategy off when, after at least 30 closed trades:
+
+- its per-trade Sharpe after costs is under half of the test's, or
+- its drawdown is more than twice the test's.
+
+It is alerted like the other retirement rules ("Switched off: …"), keeps
+being tracked, and can be turned back on. This only applies to strategies
+with an expectation on file: validation passes record one automatically;
+`npx tsx lib/workers/backtest/tier1-runner.ts --save-expectations` records the
+tier-1 backtest's trades for the pipeline strategies it covers (a plain
+backtest, so a stricter yardstick).
+
 ## Data
 
 Validation uses real, dividend- and split-adjusted daily bars from Yahoo.

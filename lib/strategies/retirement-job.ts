@@ -16,6 +16,7 @@ import { quarterOf } from '@/lib/strategies/lifecycle'
 import { STRATEGY_REGISTRY_CONFIG, type StrategyKey } from '@/lib/strategies/strategy-registry'
 import { toDisplayName } from '@/lib/strategies/strategy-display'
 import { retirementVerdict, weeklyGateSnapshot, type RetireRule } from '@/lib/strategies/retirement'
+import type { Expectation } from '@/lib/strategies/drift'
 import type { ClosedTradeRow } from '@/lib/strategies/track-record'
 import { sendOpsAlert } from '@/lib/ops/alert'
 
@@ -77,6 +78,16 @@ export async function runRetirementReview(
   const now = opts.now ?? new Date()
   const benchmarks = opts.benchmarks ?? await fetchBenchmarks()
 
+  // What paper trading should look like, per strategy (missing table → none).
+  const expectations = new Map<string, Expectation>()
+  try {
+    const { data } = await admin.from('strategy_expectations').select('strategy_key, source, trade_returns')
+    for (const r of (data ?? []) as Array<{ strategy_key: string; source: string; trade_returns: unknown }>) {
+      const tradeReturns = Array.isArray(r.trade_returns) ? (r.trade_returns as unknown[]).filter((x): x is number => typeof x === 'number') : []
+      expectations.set(r.strategy_key, { tradeReturns, source: r.source })
+    }
+  } catch { /* no expectations → the drift rule is skipped */ }
+
   const [enabledRes, tradesRes, retiredRes, snapsRes] = await Promise.all([
     admin.from('user_enabled_strategies').select('user_id, strategy_key, created_at').eq('paper_enabled', true),
     admin.from('paper_positions')
@@ -119,6 +130,7 @@ export async function runRetirementReview(
       benchmark: benchFor(assetClass, benchmarks),
       priorSnapshots: (snapsBy.get(key) ?? []).filter(s => !since || s.week > since.slice(0, 10)),
       windowStart, now,
+      expectation: expectations.get(e.strategy_key) ?? null,
     }
     const snap = weeklyGateSnapshot(input)
     out.reviewed++

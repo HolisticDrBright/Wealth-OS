@@ -25,6 +25,7 @@ import { checkBars, calendarFor, type BarIssue } from '@/lib/data/bar-checks'
 import { oneWayCostBps } from '@/lib/costs/transaction-costs'
 import { trialFingerprint, loadTrialStats, logTrial, codeVersion, dataHash, type TrialSource } from './trials'
 import { advanceValidation, initialState, type ValidationState } from './validation'
+import { expectedProfile } from '@/lib/strategies/drift'
 import {
   VALIDATION_UNIVERSES, VALIDATION_HISTORY_YEARS, VALIDATION_RECHECK_DAYS,
 } from '@/lib/config/product-defaults'
@@ -339,6 +340,18 @@ export async function runResearchValidation(
       holdout_end: state.holdoutEnd, data_hash: state.isDataHash, code_version: codeVersion(),
       tested_at: done ? now.toISOString() : undefined,
     })
+    // A pass records what paper trading should look like (its walk-forward
+    // test windows) — the weekly retirement review compares against it.
+    if (done && state.verdict === 'pass' && state.expectation?.tradeReturns.length) {
+      const prof = expectedProfile(state.expectation.tradeReturns)
+      try {
+        await supabase.from('strategy_expectations').upsert({
+          strategy_key: plan.strategy.id, source: 'validation', trade_returns: state.expectation.tradeReturns,
+          per_trade_sharpe: prof.perTradeSharpe, max_drawdown: prof.maxDrawdown, trades: prof.trades,
+          trial_fingerprint: plan.fingerprint, recorded_at: now.toISOString(),
+        }, { onConflict: 'strategy_key' })
+      } catch { /* best-effort */ }
+    }
     if (done && item.proposalId) {
       await markProposal(supabase, item.proposalId, state.verdict === 'pass' ? 'backtested' : 'rejected', {
         status: 'tested', fingerprint: plan.fingerprint, verdict: state.verdict, failedGate: state.failedGate, reason: state.reason,

@@ -14,6 +14,9 @@
  *                           or drawdown) on RETIRE_FAIL_WEEKS reviews in a row
  *   no_evidence_deadline    enabled RETIRE_EVIDENCE_DEADLINE_DAYS and still short
  *                           of MIN_CLOSED_TRADES — it can't prove itself
+ *   drifted_from_backtest   paper trading stopped matching its walk-forward
+ *                           test: per-trade Sharpe under half, or drawdown over
+ *                           twice, what the test showed (lib/strategies/drift.ts)
  *
  * "Switched off" = paper_enabled false. Never a maturity change; nothing here
  * can increase trading.
@@ -24,8 +27,9 @@ import { evaluateLifecycle, quarterOf, isCompleteQuarter } from '@/lib/strategie
 import { computeDrawdown, type ClosedTradeRow } from '@/lib/strategies/track-record'
 import { roundTripCostBps } from '@/lib/costs/transaction-costs'
 import { RETIRE_FAIL_WEEKS, RETIRE_EVIDENCE_DEADLINE_DAYS } from '@/lib/config/product-defaults'
+import { driftVerdict, type Expectation } from '@/lib/strategies/drift'
 
-export type RetireRule = 'benchmark_two_quarters' | 'gate_failure_streak' | 'no_evidence_deadline'
+export type RetireRule = 'benchmark_two_quarters' | 'gate_failure_streak' | 'no_evidence_deadline' | 'drifted_from_backtest'
 
 export interface WeeklyGateSnapshot {
   /** Monday (UTC) of the review week, yyyy-mm-dd. */
@@ -50,6 +54,8 @@ export interface RetirementInput {
   /** When the current evaluation window started (enabled, or last switched off). */
   windowStart: string | null
   now: Date
+  /** What paper trading should look like (its walk-forward test), when on file. */
+  expectation?: Expectation | null
 }
 
 export interface RetirementVerdict {
@@ -121,7 +127,18 @@ export function retirementVerdict(i: RetirementInput, thisWeek: WeeklyGateSnapsh
     if (lc.demote) return { retire: true, rule: 'benchmark_two_quarters', reason: lc.report, streakWeeks: streak }
   }
 
-  // 2. Failing its gates, week after week.
+  // 2. Stopped matching its walk-forward test.
+  if (i.expectation) {
+    const fee = roundTripCostBps(i.assetClass) / 10_000
+    const d = driftVerdict({
+      paperNetReturns: i.trades.map(t => t.realized_pnl_pct).filter((v): v is number => typeof v === 'number').map(r => r - fee),
+      paperDrawdown: thisWeek.maxDrawdownPct,
+      expected: i.expectation,
+    })
+    if (d.drifted) return { retire: true, rule: 'drifted_from_backtest', reason: `${i.strategyKey}: switched off — ${d.reason}.`, streakWeeks: streak }
+  }
+
+  // 3. Failing its gates, week after week.
   if (streak >= RETIRE_FAIL_WEEKS) {
     const net = thisWeek.netExpectancyPct
     return {
@@ -132,7 +149,7 @@ export function retirementVerdict(i: RetirementInput, thisWeek: WeeklyGateSnapsh
     }
   }
 
-  // 3. Can't prove itself in time.
+  // 4. Can't prove itself in time.
   if (i.windowStart && i.trades.length < MIN_CLOSED_TRADES) {
     const days = Math.floor((i.now.getTime() - new Date(i.windowStart).getTime()) / 86_400_000)
     if (days >= RETIRE_EVIDENCE_DEADLINE_DAYS) {
