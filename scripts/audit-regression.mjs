@@ -5,13 +5,13 @@ const read = path => readFileSync(path,'utf8')
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor
 
 const src=read('lib/workers/copy-trade-executor.ts')
-const part=src.slice(src.indexOf('// ── Route to broker'),src.indexOf('const result = await adapter.execute'))
-const code=stripTypeScriptTypes('async function attempt(deps:any){ const {supabase,getBroker,preExecutionGuard,exploreCapAllows}=deps; const trade={symbol:"TEST",asset_class:"stocks",action:"buy"},traderId="trader",cioDecisionId=null,userId="test",errors=[],normaliseAssetClass=x=>x,inferStrategyKey=()=>"",selectBroker=()=>({broker:"mock"}),DEFAULT_MANUAL_EDGE=0,approvedNotional=5,brokerCache={},logExploreCapBlock=async()=>{}; for(const item of [1]){'+part+'}}')
+const part=src.slice(src.indexOf('if (!Number.isFinite(approvedNotional)'),src.indexOf('const result = await adapter.execute'))
+const code=stripTypeScriptTypes('async function attempt(deps:any){ let todaySpend=0;const copiedIds=new Set(),maxDaily=deps.limit; const {supabase,getBroker,preExecutionGuard,exploreCapAllows}=deps; const trade={symbol:"TEST",asset_class:"stocks",action:"buy"},traderId="trader",cioDecisionId=null,userId="test",errors=[],normaliseAssetClass=x=>x,inferStrategyKey=()=>"",selectBroker=()=>({broker:"mock"}),DEFAULT_MANUAL_EDGE=0,approvedNotional=5,brokerCache={},logExploreCapBlock=async()=>{}; for(const item of [1]){'+part+'}}')
 const run=await new AsyncFunction(code+';return attempt')()
-for(const mode of ['jurisdiction','guard','cap','order','ok']){
+for(const mode of ['limit','jurisdiction','guard','cap','order','ok']){
  const events=[]
  const supabase={from(table){const q={select:()=>q,eq:()=>q,insert:()=>{events.push(table);return q},update:()=>q,maybeSingle:async()=>({data:null}),single:async()=>table==='user_settings'?{data:{jurisdiction:mode==='jurisdiction'?null:'us'}}:table==='orders'&&mode==='order'?{error:{}}:{data:{id:'x'}}};return q}}
- await run({supabase,getBroker:async()=>events.push('broker'),preExecutionGuard:async()=>({ok:mode!=='guard'}),exploreCapAllows:async()=>({allowed:mode!=='cap'})})
+ await run({limit:mode==="limit"?4:10,supabase,getBroker:async()=>events.push('broker'),preExecutionGuard:async()=>({ok:mode!=='guard'}),exploreCapAllows:async()=>({allowed:mode!=='cap'})})
  assert.equal(events.includes('broker'),mode==='ok')
  if(!['order','ok'].includes(mode)) assert.deepEqual(events,[])
 }
