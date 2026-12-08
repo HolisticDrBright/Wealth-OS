@@ -63,6 +63,7 @@ const NAV: NavNode[] = [
     children: [
       { href: '/strategies/readiness', label: 'Readiness', icon: ListChecks },
       { href: '/strategies/committee', label: 'AI committee', icon: Brain },
+      { href: '/strategies/research', label: 'Research gates', icon: FlaskConical },
       { href: '/backtests', label: 'Backtests', icon: FlaskConical },
       { href: '/shadow-portfolio', label: 'Shadow Portfolio', icon: Ghost },
       { href: '/autopilot', label: 'Autopilot', icon: Zap },

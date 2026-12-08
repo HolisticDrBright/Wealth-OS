@@ -30,13 +30,20 @@ interface YahooChartQuote {
   low: number | null
   close: number | null
   volume: number | null
+  adjclose?: number | null
 }
 
-/** Fetch historical daily OHLCV bars for one symbol. */
+/**
+ * Fetch historical daily OHLCV bars for one symbol. With `adjusted`, open,
+ * high, low and close are scaled by adjclose / close on each day, so the
+ * series is adjusted for dividends as well as splits (research validation
+ * uses this; a dividend drop must not look like a price move).
+ */
 export async function fetchHistoricalBars(
   symbol: string,
   startDate: string,
-  endDate: string
+  endDate: string,
+  opts: { adjusted?: boolean } = {},
 ): Promise<PriceBar[]> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -49,15 +56,18 @@ export async function fetchHistoricalBars(
     const quotes: YahooChartQuote[] = result?.quotes ?? []
     return quotes
       .filter((q): q is YahooChartQuote & { open: number; close: number } => q.open != null && q.close != null)
-      .map((q) => ({
-        date: new Date(q.date).toISOString().slice(0, 10),
-        symbol: symbol.toUpperCase(),
-        open: q.open,
-        high: q.high ?? q.close,
-        low: q.low ?? q.close,
-        close: q.close,
-        volume: q.volume ?? 0,
-      }))
+      .map((q) => {
+        const f = opts.adjusted && q.adjclose != null && q.close > 0 && q.adjclose > 0 ? q.adjclose / q.close : 1
+        return {
+          date: new Date(q.date).toISOString().slice(0, 10),
+          symbol: symbol.toUpperCase(),
+          open: q.open * f,
+          high: (q.high ?? q.close) * f,
+          low: (q.low ?? q.close) * f,
+          close: q.close * f,
+          volume: q.volume ?? 0,
+        }
+      })
   } catch {
     return []
   }

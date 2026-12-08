@@ -66,6 +66,18 @@ export interface AlphaHypothesis {
   hypothesis: string
   mechanism: string
   testableSignal: string
+  /** The edge, in ONE sentence. */
+  edge: string
+  /** Who loses on the other side of the trade (no counterparty, no edge). */
+  counterparty: string
+}
+
+/** True when `text` is a single sentence (at most one sentence-ending mark, not mid-text). */
+export function isOneSentence(text: string): boolean {
+  const t = text.trim()
+  if (!t || t.length > 300) return false
+  const enders = t.replace(/[.!?]+$/, '').match(/[.!?](\s|$)/g)
+  return !enders
 }
 
 export interface AlphaScanOutput {
@@ -116,6 +128,10 @@ export function validateRiskReward(raw: string): { output: RiskRewardOutput; dro
  * Validate an alpha-scan output. Hypotheses only — ANY performance number in
  * ANY field rejects the ENTIRE output (returns null). No numeric claims are
  * permitted in market-structure hypotheses.
+ *
+ * Each hypothesis must also state its edge in ONE sentence and name who
+ * loses on the other side; one that doesn't is dropped (an idea that can't
+ * say who pays for it has no edge to test). Null when none remain.
  */
 export function validateAlphaScan(raw: string, market: string): AlphaScanOutput | null {
   const o = asObject(raw)
@@ -126,12 +142,16 @@ export function validateAlphaScan(raw: string, market: string): AlphaScanOutput 
     if (typeof h !== 'object' || h === null) return null
     const r = h as Record<string, unknown>
     if (!str(r.hypothesis) || !str(r.mechanism) || !str(r.testableSignal)) return null
-    if (containsPerformanceClaim(`${r.hypothesis} ${r.mechanism} ${r.testableSignal}`)) {
+    if (containsPerformanceClaim(`${r.hypothesis} ${r.mechanism} ${r.testableSignal} ${str(r.edge) ? r.edge : ''} ${str(r.counterparty) ? r.counterparty : ''}`)) {
       return null   // a single numeric claim voids the whole scan
     }
-    hypotheses.push({ hypothesis: r.hypothesis, mechanism: r.mechanism, testableSignal: r.testableSignal })
+    if (!str(r.edge) || !isOneSentence(r.edge) || !str(r.counterparty)) continue
+    hypotheses.push({
+      hypothesis: r.hypothesis, mechanism: r.mechanism, testableSignal: r.testableSignal,
+      edge: r.edge.trim(), counterparty: r.counterparty.trim(),
+    })
   }
-  return { market, hypotheses }
+  return hypotheses.length ? { market, hypotheses } : null
 }
 
 // ─── Prompt builders (inject REAL data) ──────────────────────────────────────
@@ -183,10 +203,13 @@ export function buildAlphaScanPrompt(market: string): { system: string; prompt: 
     prompt:
       `Market: ${market}\n\n` +
       'Propose 3–6 behavioral inefficiencies or market-structure gaps in this market. ' +
-      'For each: the hypothesis, the mechanism (why the inefficiency could exist), and a ' +
-      'testableSignal (what observable would confirm or deny it). Hypotheses ONLY — no ' +
-      'numeric performance claims of any kind.\n\n' +
-      'Return JSON: {"hypotheses":[{"hypothesis":string,"mechanism":string,"testableSignal":string}]}',
+      'For each: the hypothesis, the mechanism (why the inefficiency could exist), a ' +
+      'testableSignal (what observable would confirm or deny it), the edge stated in ONE ' +
+      'sentence, and the counterparty — who loses on the other side of the trade and why ' +
+      'they keep doing it. An idea that cannot name who pays for it is not an edge; leave it ' +
+      'out. Hypotheses ONLY — no numeric performance claims of any kind.\n\n' +
+      'Return JSON: {"hypotheses":[{"hypothesis":string,"mechanism":string,"testableSignal":string,' +
+      '"edge":string,"counterparty":string}]}',
   }
 }
 
@@ -254,7 +277,7 @@ export function toAlphaRows(out: AlphaScanOutput): ProposalRow[] {
     strategy_id: null,
     market: out.market,
     title: h.hypothesis.slice(0, 200),
-    body: { hypothesis: h.hypothesis, mechanism: h.mechanism, testableSignal: h.testableSignal },
+    body: { hypothesis: h.hypothesis, mechanism: h.mechanism, testableSignal: h.testableSignal, edge: h.edge, counterparty: h.counterparty },
     param_grid_patch: null,
     maturity: 'stub',
     status: 'proposed',

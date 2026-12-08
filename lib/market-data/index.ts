@@ -210,6 +210,19 @@ export async function getBarsReal(
 }
 
 /**
+ * Real, dividend- and split-adjusted daily bars from Yahoo, or [] — never
+ * synthetic. Research validation uses this: missing data is reported as
+ * missing, never invented.
+ */
+export async function getBarsAdjusted(
+  symbol: string,
+  startDate: string,
+  endDate: string
+): Promise<PriceBar[]> {
+  return fetchHistoricalBars(symbol, startDate, endDate, { adjusted: true })
+}
+
+/**
  * Get bars for multiple symbols — tries real data first, fills missing with synthetic.
  */
 export async function getBarsForSymbols(

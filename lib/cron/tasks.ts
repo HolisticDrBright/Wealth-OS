@@ -27,6 +27,8 @@ export function opsTasksFor(now: Date): string[] {
     'ledger', 'advisory-staleness',
     ...(isMonday ? ['lifecycle', 'agent-calibration'] : []),
     ...(isFirstOfMonth ? ['behavior-gap'] : []),
+    // Last: time-boxed research validation (resumes where the previous run stopped).
+    'research-validate',
   ]
 }
 
@@ -650,6 +652,22 @@ export async function runCronTask(task: string): Promise<CronResult> {
   if (task === 'ladder-mark') {
     const { markLadderPositions } = await import('@/lib/allocation/core-trading')
     return { task: 'ladder-mark', ...(await markLadderPositions(createAdminClient())) }
+  }
+
+  if (task === 'research-validate') {
+    // R&D ONLY — validates strategy ideas against the research gates for at
+    // most RESEARCH_CRON_BUDGET_MS, saving progress so the slow permutation
+    // tests span many runs. Never trades, sizes or promotes anything.
+    const { runResearchValidation } = await import('@/lib/research/validation-runner')
+    const { RESEARCH_CRON_BUDGET_MS } = await import('@/lib/config/product-defaults')
+    const r = await runResearchValidation(createAdminClient(), { budgetMs: RESEARCH_CRON_BUDGET_MS })
+    return {
+      task: 'research-validate',
+      worked: r.steps.map(s => `${s.strategyId}: ${s.verdict}${s.failedGate ? ` (${s.failedGate})` : ''}${s.progress ? ` ${s.progress}` : ''}`),
+      idle: r.idle,
+      quarantined: [...new Set(r.dataIssues.map(i => i.symbol))],
+      note: r.note,
+    }
   }
 
   if (task === 'daily-ops') {

@@ -294,6 +294,9 @@ export const VALIDATION_WF_MIN_TEST_DAYS = 21
 /** Product default: walk-forward test windows that must be profitable (out of VALIDATION_WF_WINDOWS). */
 export const VALIDATION_WF_MIN_PROFITABLE = 5
 
+/** Product default: out-of-sample Sharpe must be at least this share of in-sample ("worse is expected; must still be tradable"). */
+export const VALIDATION_WF_MIN_ROBUSTNESS = 0.5
+
 /**
  * Product default: a parameter "plateau" — every neighbouring setting must
  * keep at least this share of the chosen setting's in-sample Sharpe. A
@@ -330,8 +333,21 @@ export const VALIDATION_UNIVERSES: Record<string, readonly string[]> = {
 /** Product default: a strategy that passed is re-checked on the newest data this often. */
 export const VALIDATION_RECHECK_DAYS = 7
 
-/** Product default: longest the twice-daily ops job spends on validation per run (it resumes next run). */
+/** Product default: longest the daily ops job spends on validation per run (it resumes next run). */
 export const RESEARCH_CRON_BUDGET_MS = 20_000
+
+// ─── Price-data checks (paper review) ────────────────────────────────────────
+// A symbol that fails is left out of backtests and blocked from new trades —
+// these checks can only remove a symbol, never add one.
+
+/** Product default: a close-to-close move beyond this many standard deviations (with no split) is a bad print. */
+export const DATA_MAX_JUMP_SIGMA = 10
+
+/** Product default: trading sessions that may be missing between two bars (one absorbs a holiday). */
+export const DATA_MAX_MISSING_SESSIONS = 1
+
+/** Product default: a symbol whose last bar is more than this many sessions old is stale — no new trades in it. */
+export const DATA_MAX_AGE_BARS = 2
 
 // ─── AI committee cost and value (roadmap #7) ───────────────────────────────
 

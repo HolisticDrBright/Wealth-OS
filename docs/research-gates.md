@@ -1,0 +1,102 @@
+# Research gates
+
+The research loop's job is **rejecting lucky strategies**, not finding them.
+An AI or a person that tests ideas all night will find false winners, because
+heavy optimization looks good even on noise. So every idea goes through gates
+that code runs; no model computes or estimates a result. Most ideas fail, and
+that is the system working.
+
+Research never trades. A strategy that passes every gate changes nothing until
+you decide to paper trade it (a manual registry edit, as always).
+
+## What counts as an idea
+
+One row in `strategy_trials` per distinct idea: strategy + parameter grid +
+symbols. Every backtest you run, every walk-forward sweep and every validation
+is logged, with how many parameter settings it tried. The luck tests charge
+for **every setting of every idea**, so the bar rises as more is tried.
+
+Ideas come from:
+
+1. the library strategies (`lib/strategies/all-strategies.ts`), each on a
+   small fixed set of symbols per asset class (`VALIDATION_UNIVERSES`);
+2. research proposals (weekly ideation) that name a backtestable strategy and
+   a parameter change — tested automatically, never twice;
+3. backtests you run on the Backtests page (logged and counted; not judged).
+
+New alpha hypotheses from ideation must state their edge in **one sentence**
+and name **who loses on the other side**; ideas that can't are dropped.
+
+## The gates, in order
+
+Cheap gates (seconds):
+
+| # | Gate | Passes when |
+|---|------|-------------|
+| 1 | Clean data | at least one symbol survives the price checks (gaps, unexplained jumps, bad prints, stale data); failures are named |
+| 2 | Enough history | 4 years of training plus 6 walk-forward windows fit before the locked-away data |
+| 3 | No look-ahead | fills happen at the next bar's open and the engine never lets a future bar reach a decision |
+| 4 | In-sample fit | Sharpe ≥ 1.0, and below 4.0 (higher is usually a leak or overfitting) |
+| 5 | Parameter plateau | every neighbouring setting keeps ≥ 50% of the chosen setting's Sharpe; settings are picked from the middle of a plateau |
+| 6 | Sample size | ≥ 100 round-trip trades |
+| 7 | Costs ×2 | still profitable with trading costs doubled |
+| 8 | Walk-forward | profitable in ≥ 5 of 6 windows, and out-of-sample Sharpe ≥ half of in-sample |
+| 9 | Significance | t-statistic above the Bonferroni bar for every idea tried |
+| 10 | Selection bias | deflated Sharpe ratio ≥ 0.95 (beats the luckiest of every idea tried, allowing for skew and fat tails) |
+
+Slow gates (minutes; resumable across runs):
+
+| # | Gate | Passes when |
+|---|------|-------------|
+| 11 | In-sample permutation | the same parameter search on 1,000 shuffled price paths does as well less than 1% of the time |
+| 12 | Walk-forward permutation | shuffling everything after the first training window, 200 paths: p < 5% (under two years of walk-forward) or < 1% (two years or more) |
+
+Last, and only if everything else passed:
+
+| # | Gate | Passes when |
+|---|------|-------------|
+| 13 | Unseen data | Sharpe ≥ 0.5 on the locked-away last 30% of history |
+
+**Locked-away data is spent once.** After any idea for a strategy and its
+symbols has looked at it, a later idea for the same pair may only judge data
+that arrived afterwards, and waits until there are at least 126 new trading
+days.
+
+A strategy that passed is **re-checked weekly** on the newest data
+(walk-forward and its permutation test). If it fails, its verdict changes to
+rejected.
+
+Shuffled price paths keep each day's overnight gap and intraday shape (shuffled
+separately), so they have the same statistics as the real market but no
+patterns. If the search finds something just as good on those, the real
+result was luck.
+
+Every threshold is a product default in `lib/config/product-defaults.ts`.
+
+## Data
+
+Validation uses real, dividend- and split-adjusted daily bars from Yahoo.
+A symbol with no data is reported as missing, never filled with invented bars.
+Universes are today's tickers, so backtests skip companies that later went
+bankrupt (survivor bias) — the small, liquid ETF universes keep this small.
+
+## Running it
+
+- **Daily**: the ops cron gives the queue up to `RESEARCH_CRON_BUDGET_MS` (20 s)
+  and resumes next day.
+- **Overnight** (recommended — the permutation tests take minutes per idea):
+
+  ```
+  npm run research:validate -- --minutes=480
+  ```
+
+  Needs `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in
+  `.env.local`. Results are stamped with the git commit and a hash of the
+  exact price data used.
+- **On demand**: Strategies › Research gates › "Run the queue for 20 seconds".
+
+## Where to look
+
+Strategies › Research gates: how many ideas survive each gate, the most
+common reason ideas die, each idea's gate-by-gate results with p-values,
+and — when something passes — the one decision for you.

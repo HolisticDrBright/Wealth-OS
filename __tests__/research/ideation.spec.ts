@@ -14,6 +14,8 @@ import {
   alphaScan,
   toAlphaRows,
   toRiskRewardRows,
+  isOneSentence,
+  buildAlphaScanPrompt,
   type LlmComplete,
 } from '@/lib/research/ideation'
 
@@ -77,7 +79,11 @@ describe('validateAlphaScan — one numeric claim voids the whole scan', () => {
   it('accepts clean hypotheses', () => {
     const raw = JSON.stringify({
       hypotheses: [
-        { hypothesis: 'weekend liquidity thins', mechanism: 'market makers step back', testableSignal: 'wider spreads Sat/Sun' },
+        {
+          hypothesis: 'weekend liquidity thins', mechanism: 'market makers step back', testableSignal: 'wider spreads Sat/Sun',
+          edge: 'Providing liquidity when market makers step back earns the wider spread.',
+          counterparty: 'Impatient weekend traders who cross the spread.',
+        },
       ],
     })
     const out = validateAlphaScan(raw, 'crypto')
@@ -99,6 +105,43 @@ describe('validateAlphaScan — one numeric claim voids the whole scan', () => {
   it('empty or malformed → null', () => {
     expect(validateAlphaScan('{"hypotheses":[]}', 'crypto')).toBeNull()
     expect(validateAlphaScan('garbage', 'crypto')).toBeNull()
+  })
+})
+
+describe('validateAlphaScan — every idea names its edge and who pays for it', () => {
+  const ok = {
+    hypothesis: 'funding spikes revert', mechanism: 'crowded longs pay to stay in', testableSignal: 'funding vs next-day basis',
+    edge: 'Taking the other side of crowded perpetual longs collects the funding they pay.',
+    counterparty: 'Leveraged longs who chase momentum and pay funding to hold.',
+  }
+  it('drops an idea with no counterparty, keeps the rest', () => {
+    const raw = JSON.stringify({ hypotheses: [ok, { ...ok, hypothesis: 'no payer', counterparty: '' }] })
+    const out = validateAlphaScan(raw, 'crypto')!
+    expect(out.hypotheses.map(h => h.hypothesis)).toEqual(['funding spikes revert'])
+    expect(out.hypotheses[0].counterparty).toContain('Leveraged longs')
+  })
+
+  it('drops an idea whose edge takes more than one sentence', () => {
+    const raw = JSON.stringify({ hypotheses: [{ ...ok, edge: 'Longs pay funding. Shorts collect it. Then it reverts.' }] })
+    expect(validateAlphaScan(raw, 'crypto')).toBeNull()
+  })
+
+  it('a numeric claim in the edge still voids the whole scan', () => {
+    const raw = JSON.stringify({ hypotheses: [ok, { ...ok, edge: 'This earns 12% a year.' }] })
+    expect(validateAlphaScan(raw, 'crypto')).toBeNull()
+  })
+
+  it('one-sentence check', () => {
+    expect(isOneSentence('Weekend spreads widen.')).toBe(true)
+    expect(isOneSentence('U.S.-listed funds lag the index')).toBe(true)
+    expect(isOneSentence('One. Two.')).toBe(false)
+    expect(isOneSentence('')).toBe(false)
+  })
+
+  it('the prompt asks for the edge and the counterparty', () => {
+    const { prompt } = buildAlphaScanPrompt('crypto')
+    expect(prompt).toContain('counterparty')
+    expect(prompt).toContain('ONE sentence')
   })
 })
 
@@ -144,7 +187,7 @@ describe('filing rows — research stubs never trade', () => {
   it('alpha rows carry maturity "stub", status "proposed", kind "alpha_hypothesis"', () => {
     const rows = toAlphaRows({
       market: 'crypto',
-      hypotheses: [{ hypothesis: 'h', mechanism: 'm', testableSignal: 's' }],
+      hypotheses: [{ hypothesis: 'h', mechanism: 'm', testableSignal: 's', edge: 'e.', counterparty: 'c' }],
     })
     expect(rows).toHaveLength(1)
     expect(rows[0].maturity).toBe('stub')

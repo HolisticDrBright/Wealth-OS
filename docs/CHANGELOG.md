@@ -1,5 +1,49 @@
 # Wealth OS Changelog
 
+## 2026-12-08 — Research gates B: the validation loop
+
+From the hedge-fund paper and the "24/7 strategies" article. The loop's job is
+rejecting lucky strategies; code runs every backtest and every number. Nothing
+here trades, sizes a trade or changes a maturity status. See
+`docs/research-gates.md`.
+
+- **13 gates, in order** (`lib/research/validation.ts`): clean data, enough
+  history, no look-ahead, in-sample fit (Sharpe ≥ 1.0 but < 4.0 —
+  "suspiciously perfect" is rejected), parameter plateau, ≥ 100 round trips,
+  costs ×2, walk-forward (5 of 6 windows profitable, OOS/IS ≥ 0.5),
+  significance (Bonferroni over every idea tried), deflated Sharpe ≥ 0.95,
+  in-sample permutation (1,000 shuffled paths, p < 1%), walk-forward
+  permutation (200 paths, p < 5% / 1%), and last, locked-away data.
+- **Permutation tests** (`lib/research/permutation.ts`): bars rebuilt from
+  shuffled overnight gaps and separately shuffled intraday shapes — same
+  statistics, no patterns. They stop early once they can no longer pass, and
+  resume across runs (seeded, so a resumed run is the same test).
+- **Parameter plateau**: settings are picked from the middle of a plateau
+  (best worst-neighbour), and a single-setting spike fails.
+- **Locked-away data is spent once** per strategy + symbols: it is looked at
+  only after every other gate passed; a later idea for the same pair judges
+  only newer data and waits for 126 new trading days.
+- **Weekly re-check** of strategies that passed, on the newest data.
+- **The queue** (`lib/research/validation-runner.ts`): resumed runs, weekly
+  re-checks, filed research proposals that name a backtestable strategy and a
+  parameter change (never tested twice; the proposal is marked tested /
+  rejected / not testable), then the library strategies. A data outage
+  never fails a strategy — it retries next run.
+- **Price checks before any backtest** (`lib/data/bar-checks.ts`): missing
+  data, gaps, 10σ jumps with no split (likely unadjusted splits named), bad
+  prints, stale series. Bad symbols are left out and named. Validation uses
+  real dividend- and split-adjusted Yahoo bars (`getBarsAdjusted`), never
+  synthetic ones.
+- **Ideation**: every new alpha hypothesis must state its edge in one
+  sentence and name who loses on the other side, or it is dropped.
+- **Runs**: 20 s a day inside the ops cron (`research-validate`, last), on
+  demand from the page, or overnight with `npm run research:validate --
+  --minutes=480`.
+- **Strategies › Research gates** page: the attrition funnel, the most
+  common reason ideas die, every idea's gates with p-values, and the one
+  decision for you when something passes.
+- All thresholds are product defaults (`VALIDATION_*`, `DATA_*`).
+
 ## 2026-12-08 — Research gates A: count every idea tried, deflate lucky Sharpes
 
 From the review of "How to Build a One-Person Hedge Fund on Claude". Every

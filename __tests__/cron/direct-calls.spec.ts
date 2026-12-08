@@ -38,27 +38,30 @@ describe('no HTTP self-calls remain in the cron path', () => {
 describe('opsTasksFor — weekly/monthly schedule selection', () => {
   const BASE = ['tipp-floors', 'sweep', 'ops-watchdog', 'regime-allocator', 'ledger', 'advisory-staleness']
 
-  it('a plain weekday runs only the 6 daily ops jobs', () => {
+  // Research validation always runs last (time-boxed, resumable).
+  const LAST = ['research-validate']
+
+  it('a plain weekday runs only the 6 daily ops jobs, then research validation', () => {
     // 2026-11-18 is a Wednesday, not the 1st.
-    expect(opsTasksFor(new Date('2026-11-18T04:30:00Z'))).toEqual(BASE)
+    expect(opsTasksFor(new Date('2026-11-18T04:30:00Z'))).toEqual([...BASE, ...LAST])
   })
 
   it('Mondays add lifecycle + agent-calibration', () => {
     // 2026-11-16 is a Monday.
     expect(opsTasksFor(new Date('2026-11-16T04:30:00Z')))
-      .toEqual([...BASE, 'lifecycle', 'agent-calibration'])
+      .toEqual([...BASE, 'lifecycle', 'agent-calibration', ...LAST])
   })
 
   it('the 1st of the month adds behavior-gap', () => {
     // 2026-12-01 is a Tuesday.
     expect(opsTasksFor(new Date('2026-12-01T04:30:00Z')))
-      .toEqual([...BASE, 'behavior-gap'])
+      .toEqual([...BASE, 'behavior-gap', ...LAST])
   })
 
   it('a Monday-the-1st runs both weekly and monthly extras', () => {
     // 2027-02-01 is a Monday.
     expect(opsTasksFor(new Date('2027-02-01T04:30:00Z')))
-      .toEqual([...BASE, 'lifecycle', 'agent-calibration', 'behavior-gap'])
+      .toEqual([...BASE, 'lifecycle', 'agent-calibration', 'behavior-gap', ...LAST])
   })
 })
 
