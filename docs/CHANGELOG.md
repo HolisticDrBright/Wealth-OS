@@ -1,5 +1,28 @@
 # Wealth OS Changelog
 
+## 2026-12-08 — Research gates A: count every idea tried, deflate lucky Sharpes
+
+From the review of "How to Build a One-Person Hedge Fund on Claude". Every
+change here can only block a promotion; no maturity status changes.
+
+- **Trial log** (`strategy_trials`, migration `20260704u`): every strategy
+  idea tried is one row — every backtest a person runs, every walk-forward
+  sweep (with the number of parameter settings it tried), every validation
+  run. One idea = one fingerprint (strategy + parameters + symbols), so a
+  repeated backtest is not double-counted. Rows carry the git commit and a
+  hash of the exact bars used.
+- **The luck bar now counts every idea**: the paper → live "Edge beyond luck"
+  t-test used to count only strategies with closed trades. It now counts
+  those plus every logged idea (`luckFamilySize`), so the bar rises as
+  research tries more things.
+- **New gate: Selection bias (deflated Sharpe)** — the probability a
+  strategy's true per-trade Sharpe beats the luckiest of every idea tried,
+  allowing for skew and fat tails (`lib/stats/deflated-sharpe.ts`, Bailey &
+  López de Prado). Must be ≥ `DSR_MIN` (0.95). Only added where the luck
+  gate is (readiness, track record); retirement snapshots are unchanged.
+- New product defaults: `DSR_MIN` and the research-gate constants used by
+  the next phases.
+
 ## 2026-11-24 — Model switch: Haiku 5.5, Sonnet 5.5, Opus 5.5
 
 - **Models are named once** (`lib/config/product-defaults.ts`):

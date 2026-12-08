@@ -21,6 +21,7 @@ import { LADDER_KEYS_FILTER } from '@/lib/allocation/sleeves'
 import { getScanHealth, gapsSince, type ScanGap, type ScanHealth } from '@/lib/ops/scan-heartbeat'
 import { loadExploreVsCore } from '@/lib/explore/vs-core-data'
 import type { VsCoreLine } from '@/lib/explore/vs-core'
+import { loadTrialStats, luckFamilySize } from '@/lib/research/trials'
 
 export interface TrackRecordRow extends TrackRecordSummary {
   strategyKey: string
@@ -101,7 +102,9 @@ export async function getTrackRecord(): Promise<TrackRecordView | null> {
   }
 
   const keys = Object.keys(STRATEGY_REGISTRY_CONFIG) as StrategyKey[]
-  const strategiesTested = Math.max(1, keys.filter(k => (byKey.get(k)?.length ?? 0) > 0).length)
+  // Luck correction: strategies with a record + every idea in the trial log.
+  const trialStats = await loadTrialStats(supabase)
+  const strategiesTested = luckFamilySize(keys.filter(k => (byKey.get(k)?.length ?? 0) > 0).length, trialStats?.trials ?? 0)
   const brierKeys = keys
     .filter(k => (byKey.get(k)?.length ?? 0) >= BRIER_FETCH_MIN_TRADES)
     .sort((a, b) => (byKey.get(b)?.length ?? 0) - (byKey.get(a)?.length ?? 0))
@@ -122,7 +125,7 @@ export async function getTrackRecord(): Promise<TrackRecordView | null> {
     const readiness = evaluatePaperToLive(key, {
       closedTrades: summary.closedTrades, avgReturnPct: summary.avgReturnPct,
       maxDrawdownPct: summary.maxDrawdownPct, assetClass: cfg.assetClass,
-      // Roadmap #4: the luck correction counts every strategy that has a record.
+      // Roadmap #4 + research gates: the luck correction counts every idea tried.
       tradeReturnsPct: trades.map(t => t.realized_pnl_pct).filter((v): v is number => typeof v === 'number'),
       strategiesTested,
     }, brier.get(key) ?? null, shadow)

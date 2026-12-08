@@ -15,6 +15,9 @@
  *     · shadow check: the gates aren't destroying alpha — accepted trades
  *       must not underperform the strategy's rejected (shadow) trades by a
  *       wide margin
+ *     · edge beyond luck + selection bias (when per-trade returns are given):
+ *       a Bonferroni t-test and the deflated Sharpe ratio, both charged for
+ *       EVERY idea tried (strategies with a record + the research trial log)
  *
  * This module only COMPUTES readiness. Changing maturityStatus stays a manual,
  * explicit registry edit — stub and retired strategies must never execute, and
@@ -23,7 +26,8 @@
 
 import { roundTripCostBps } from '@/lib/costs/transaction-costs'
 import { luckThreshold, tStat } from '@/lib/strategies/luck'
-import { LUCK_FAMILY_ALPHA } from '@/lib/config/product-defaults'
+import { LUCK_FAMILY_ALPHA, DSR_MIN } from '@/lib/config/product-defaults'
+import { deflatedSharpe } from '@/lib/stats/deflated-sharpe'
 
 export interface PromotionCriterion {
   name: string
@@ -57,7 +61,10 @@ export interface PaperTradeStats {
    * fee drag. When given, the "Edge beyond luck" gate is added.
    */
   tradeReturnsPct?: number[]
-  /** How many strategies are being tested at once (for the luck correction). */
+  /**
+   * How many ideas the luck correction charges for: strategies with a record
+   * plus every idea in the research trial log (see luckFamilySize).
+   */
   strategiesTested?: number
 }
 
@@ -173,27 +180,46 @@ export function evaluatePaperToLive(
     })
   }
 
-  // 6. Edge beyond luck (roadmap #4): with many strategies tested at once,
-  //    some look good by chance. Per-trade net returns must clear a
-  //    Bonferroni-corrected one-sided t threshold.
+  // 6. Edge beyond luck (roadmap #4): with many ideas tested, some look good
+  //    by chance. Per-trade net returns must clear a Bonferroni-corrected
+  //    one-sided t threshold.
   if (stats.tradeReturnsPct !== undefined) {
     const m = Math.max(1, stats.strategiesTested ?? 1)
     const z = luckThreshold(m)
-    const t = stats.tradeReturnsPct.length >= MIN_CLOSED_TRADES
-      ? tStat(stats.tradeReturnsPct.map(r => r - feeDrag))
-      : null
+    const net = stats.tradeReturnsPct.map(r => r - feeDrag)
+    const enough = stats.tradeReturnsPct.length >= MIN_CLOSED_TRADES
+    const t = enough ? tStat(net) : null
     criteria.push(t == null
       ? {
           name: 'Edge beyond luck',
-          required: `t ≥ ${z.toFixed(2)} (${(LUCK_FAMILY_ALPHA * 100).toFixed(0)}% across ${m} strategies)`,
-          actual: stats.tradeReturnsPct.length < MIN_CLOSED_TRADES ? `needs ${MIN_CLOSED_TRADES} closed trades` : 'no spread in returns',
+          required: `t ≥ ${z.toFixed(2)} (${(LUCK_FAMILY_ALPHA * 100).toFixed(0)}% across ${m} ideas tried)`,
+          actual: !enough ? `needs ${MIN_CLOSED_TRADES} closed trades` : 'no spread in returns',
           pass: false, evaluable: false,
         }
       : {
           name: 'Edge beyond luck',
-          required: `t ≥ ${z.toFixed(2)} (${(LUCK_FAMILY_ALPHA * 100).toFixed(0)}% across ${m} strategies)`,
+          required: `t ≥ ${z.toFixed(2)} (${(LUCK_FAMILY_ALPHA * 100).toFixed(0)}% across ${m} ideas tried)`,
           actual: `t = ${t.toFixed(2)}`,
           pass: t >= z,
+          evaluable: true,
+        })
+
+    // 7. Selection bias (deflated Sharpe): the probability the true per-trade
+    //    Sharpe beats the luckiest of `m` worthless ideas, allowing for skew
+    //    and fat tails — lopsided payoffs make a plain t-test overstate edge.
+    const d = enough ? deflatedSharpe({ returns: net, nTrials: m }) : null
+    criteria.push(d == null
+      ? {
+          name: 'Selection bias',
+          required: `deflated Sharpe ≥ ${DSR_MIN} (after ${m} ideas tried)`,
+          actual: !enough ? `needs ${MIN_CLOSED_TRADES} closed trades` : 'no spread in returns',
+          pass: false, evaluable: false,
+        }
+      : {
+          name: 'Selection bias',
+          required: `deflated Sharpe ≥ ${DSR_MIN} (after ${m} ideas tried)`,
+          actual: `${d.dsr.toFixed(2)} (Sharpe ${d.sr.toFixed(2)}/trade vs luck bar ${d.sr0.toFixed(2)})`,
+          pass: d.dsr >= DSR_MIN,
           evaluable: true,
         })
   }

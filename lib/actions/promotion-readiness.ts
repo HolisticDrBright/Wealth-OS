@@ -23,6 +23,7 @@ import {
 import { getRollingBrier } from '@/lib/learning/rolling-brier'
 import { LADDER_KEYS_FILTER } from '@/lib/allocation/sleeves'
 import { computeDrawdown } from '@/lib/strategies/track-record'
+import { loadTrialStats, luckFamilySize } from '@/lib/research/trials'
 
 export interface PromotionPipelineRow extends PromotionReadiness {
   displayName: string
@@ -88,7 +89,13 @@ export async function getPromotionPipeline(): Promise<PromotionPipelineRow[]> {
       shadowByKey.get(row.strategy_key)!.push(row.realized_pnl_usd / (row.would_have_notional as number))
     }
 
-    const strategiesTested = Math.max(1, Object.keys(STRATEGY_REGISTRY_CONFIG).filter(k => (closedByKey.get(k)?.length ?? 0) > 0).length)
+    // The luck correction charges for every idea tried: strategies with a
+    // record plus the research trial log (backtests, sweeps, validations).
+    const trialStats = await loadTrialStats(supabase)
+    const strategiesTested = luckFamilySize(
+      Object.keys(STRATEGY_REGISTRY_CONFIG).filter(k => (closedByKey.get(k)?.length ?? 0) > 0).length,
+      trialStats?.trials ?? 0,
+    )
 
     // Brier only for strategies with meaningful trade history
     const brierCandidates = paperKeys

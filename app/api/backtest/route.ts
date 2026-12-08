@@ -8,6 +8,8 @@ import { runWalkForward, runMonteCarlo, type WalkForwardConfig } from '@/lib/bac
 import { computePortfolioReturns } from '@/lib/risk-engine'
 import { getBarsForSymbols } from '@/lib/market-data'
 import { logAudit } from '@/lib/audit-log'
+import { logTrial, trialFingerprint, codeVersion, dataHash, equityReturns } from '@/lib/research/trials'
+import { perPeriodSharpe } from '@/lib/stats/deflated-sharpe'
 import type { BacktestJob } from '@/lib/types'
 
 export async function GET(req: NextRequest) {
@@ -137,6 +139,24 @@ export async function POST(req: NextRequest) {
       const wfConfig: WalkForwardConfig = { job: typedJob, bars, oneWayCostBps: oneWayCostBps(costClass) }
       walkForwardOutput = await runWalkForward(wfConfig).catch(() => null)
     }
+
+    // Every backtest is an idea tried: log it so the luck tests charge for it
+    // (a repeat of the same strategy + symbols is the same idea, not a new one).
+    const trialSource = walkForwardOutput ? 'walk_forward' as const : 'backtest' as const
+    const runReturns = equityReturns(result.equity_curve)
+    await logTrial(admin, {
+      fingerprint: trialFingerprint({ source: trialSource, strategyId: strategy_id ?? 'momentum', params: null, universe: symbols }),
+      strategy_id: strategy_id ?? 'momentum',
+      universe: symbols,
+      source: trialSource,
+      combos: walkForwardOutput?.combosTried ?? 1,
+      sharpe_per_period: perPeriodSharpe(runReturns),
+      periods: runReturns.length,
+      round_trips: (result.trade_log ?? []).filter(t => t.action === 'sell').length,
+      tested_at: new Date().toISOString(),
+      code_version: codeVersion(),
+      data_hash: dataHash(bars),
+    }, { keepExisting: true })
 
     // Optional: Monte Carlo simulation
     let monteCarloOutput = null

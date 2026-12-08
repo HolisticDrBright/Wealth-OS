@@ -247,6 +247,92 @@ export const RETIRE_EVIDENCE_DEADLINE_DAYS = 365
  */
 export const LUCK_FAMILY_ALPHA = 0.05
 
+// ─── Research gates: count every idea, reject lucky ones (paper review) ──────
+// Every gate below can only BLOCK a strategy or a research idea. None of them
+// changes a maturity status — promotion stays a manual registry edit.
+
+/**
+ * Product default: the deflated Sharpe ratio a strategy must reach — the
+ * probability its true Sharpe beats the luckiest of every idea tried so far.
+ * 0.95 is a one-sided test at the 5% level.
+ */
+export const DSR_MIN = 0.95
+
+/** Product default: round-trip trades the in-sample backtest must contain. */
+export const VALIDATION_MIN_ROUND_TRIPS = 100
+
+/** Product default: the strategy must still make money with costs multiplied by this. */
+export const VALIDATION_COST_MULTIPLIER = 2
+
+/** Product default: share of history locked away and used once, at the very end. */
+export const VALIDATION_HOLDOUT_FRACTION = 0.30
+
+/** Product default: shortest locked-away stretch (trading days) worth judging; less waits for new data. */
+export const VALIDATION_MIN_HOLDOUT_DAYS = 126
+
+/** Product default: annualized Sharpe the locked-away data must show (after costs). */
+export const VALIDATION_MIN_HOLDOUT_SHARPE = 0.5
+
+/** Product default: in-sample annualized Sharpe a strategy must reach to be worth testing further. */
+export const VALIDATION_MIN_IS_SHARPE = 1.0
+
+/**
+ * Product default: an in-sample Sharpe at or above this is "suspiciously
+ * perfect" — usually a look-ahead leak or overfitting — and is rejected.
+ */
+export const VALIDATION_SUSPICIOUS_IS_SHARPE = 4.0
+
+/** Product default: walk-forward training window, in trading days (four years). */
+export const VALIDATION_WF_TRAIN_DAYS = 1008
+
+/** Product default: number of walk-forward test windows after the first training window. */
+export const VALIDATION_WF_WINDOWS = 6
+
+/** Product default: shortest walk-forward test window (trading days) — less means too little history. */
+export const VALIDATION_WF_MIN_TEST_DAYS = 21
+
+/** Product default: walk-forward test windows that must be profitable (out of VALIDATION_WF_WINDOWS). */
+export const VALIDATION_WF_MIN_PROFITABLE = 5
+
+/**
+ * Product default: a parameter "plateau" — every neighbouring setting must
+ * keep at least this share of the chosen setting's in-sample Sharpe. A
+ * single-setting spike is rejected.
+ */
+export const VALIDATION_PLATEAU_MIN_RATIO = 0.5
+
+/** Product default: shuffled price paths for the in-sample permutation test… */
+export const VALIDATION_IS_PERMUTATIONS = 1000
+/** …which must be beaten with p below this. */
+export const VALIDATION_IS_MAX_P = 0.01
+
+/** Product default: shuffled paths for the walk-forward permutation test… */
+export const VALIDATION_WF_PERMUTATIONS = 200
+/** …p must be below this when walk-forward covers under two years… */
+export const VALIDATION_WF_MAX_P_SHORT = 0.05
+/** …and below this when it covers two years or more. */
+export const VALIDATION_WF_MAX_P_LONG = 0.01
+
+/** Product default: years of daily history fetched for a validation run. */
+export const VALIDATION_HISTORY_YEARS = 12
+
+/**
+ * Product default: the symbols each kind of strategy is validated on when an
+ * idea names none. Kept small so permutation tests finish overnight.
+ */
+export const VALIDATION_UNIVERSES: Record<string, readonly string[]> = {
+  stocks: ['SPY', 'QQQ', 'TLT', 'GLD'],
+  crypto: ['BTC-USD', 'ETH-USD'],
+  forex: ['EURUSD=X', 'USDJPY=X'],
+  'multi-asset': ['SPY', 'TLT', 'GLD'],
+}
+
+/** Product default: a strategy that passed is re-checked on the newest data this often. */
+export const VALIDATION_RECHECK_DAYS = 7
+
+/** Product default: longest the twice-daily ops job spends on validation per run (it resumes next run). */
+export const RESEARCH_CRON_BUDGET_MS = 20_000
+
 // ─── AI committee cost and value (roadmap #7) ───────────────────────────────
 
 /**

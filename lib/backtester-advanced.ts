@@ -53,6 +53,8 @@ export interface WalkForwardOutput {
   robustnessRatio: number
   /** True when parameters were actually fitted per train window. */
   parametersFitted: boolean
+  /** Parameter settings tried per window — each one counts as an idea tried. */
+  combosTried: number
 }
 
 /** All combinations of a param grid, capped to keep runtimes sane. */
@@ -139,6 +141,7 @@ export async function runWalkForward(config: WalkForwardConfig): Promise<WalkFor
       avgOutOfSample: { totalReturnPct: 0, sharpe: 0, maxDrawdown: 0, winRate: 0 },
       robustnessRatio: 0,
       parametersFitted: false,
+      combosTried: combos?.length || 1,
     }
   }
 
@@ -154,7 +157,7 @@ export async function runWalkForward(config: WalkForwardConfig): Promise<WalkFor
     ? Math.round((avgOOS.sharpe / avgInSampleSharpe) * 100) / 100
     : 0
 
-  return { windows, avgOutOfSample: avgOOS, robustnessRatio, parametersFitted: combos !== null }
+  return { windows, avgOutOfSample: avgOOS, robustnessRatio, parametersFitted: combos !== null, combosTried: combos?.length || 1 }
 }
 
 // ─── Monte Carlo ──────────────────────────────────────────
