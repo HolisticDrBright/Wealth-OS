@@ -137,8 +137,24 @@ bankrupt (survivor bias) — the small, liquid ETF universes keep this small.
   exact price data used.
 - **On demand**: Strategies › Research gates › "Run the queue for 20 seconds".
 
+## Reproducibility and guardrails
+
+- Every validation and every backtest you run is stamped with the git commit
+  that computed it and a hash of the exact price bars it used (trial rows;
+  backtest job `metadata.codeVersion` / `metadata.dataHash`), so any number
+  can be rebuilt.
+- A Claude Code hook (`.claude/hooks/guard.sh`, registered in
+  `.claude/settings.json`) blocks Claude from editing an applied migration or
+  writing a secrets file (`.env`, `.env.local`, …). New migrations and
+  `*.example` templates are fine. To change an old migration on purpose,
+  edit it yourself.
+
 ## Where to look
 
 Strategies › Research gates: how many ideas survive each gate, the most
 common reason ideas die, each idea's gate-by-gate results with p-values,
-and — when something passes — the one decision for you.
+its capacity, and — when something passes — the one decision for you.
+
+The morning brief (Home and Advisor) carries it in one line: ideas judged
+this week, how many passed, where most die, symbols left out for bad data,
+and the one decision when something passes.

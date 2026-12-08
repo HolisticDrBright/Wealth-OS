@@ -73,6 +73,7 @@ export function BriefPanel({ brief }: { brief: WealthBrief }) {
         <p className="mb-1 text-xs text-amber-400/80">{brief.staleData.join(' · ')}</p>
       )}
       <p className="text-xs text-gray-600">{brief.paperStatus}</p>
+      {brief.researchStatus && <p className="mt-1 text-xs text-gray-600">{brief.researchStatus}</p>}
     </section>
   )
 }

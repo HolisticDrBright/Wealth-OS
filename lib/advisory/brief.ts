@@ -21,6 +21,8 @@ export interface WealthBrief {
   staleData: string[]
   riskAlerts: string[]
   paperStatus: string
+  /** Research loop, in one line: ideas tested, survivors, why most die (null when not running). */
+  researchStatus: string | null
   nothingUrgent: boolean
   generatedAt: string
 }
@@ -34,6 +36,15 @@ export interface BriefInputs {
   killSwitchActive: boolean
   deadWorkers: number | null
   paper: { lastRunAt: string | null; reviewReady: number; openPositions: number; tracked: number }
+  /** Research gates (paper review): optional — omitted when the trial log isn't available. */
+  research?: {
+    testedThisWeek: number
+    passedThisWeek: number
+    settingsTried: number
+    topReject: { gate: string; count: number } | null
+    decision: string | null
+    dataIssues: string[]
+  } | null
   now?: Date
 }
 
@@ -100,15 +111,30 @@ export function composeBrief(i: BriefInputs): WealthBrief {
     `${i.paper.tracked} strategies tracked · ${i.paper.reviewReady} review-ready · ` +
     `${i.paper.openPositions} open paper positions · ${runNote}. Live trading remains disabled.`
 
+  // ── research loop (paper review): survivors, rejections, one decision ─────
+  let researchStatus: string | null = null
+  const staleData = [...i.staleWarnings]
+  if (i.research) {
+    const r = i.research
+    researchStatus =
+      `Research: ${r.testedThisWeek} idea${r.testedThisWeek === 1 ? '' : 's'} judged this week, ${r.passedThisWeek} passed` +
+      `${r.topReject ? ` · most die at ${r.topReject.gate}` : ''} · ${r.settingsTried.toLocaleString()} settings tried in all.`
+    if (r.decision) {
+      moneyMoves.push({ id: 'research_decision', title: 'Research: one decision for you', detail: r.decision, severity: 'normal' })
+    }
+    if (r.dataIssues.length) staleData.push(`Price data left out of research: ${r.dataIssues.slice(0, 3).join('; ')}`)
+  }
+
   const nothingUrgent = urgent.length === 0 && riskAlerts.length === 0
 
   return {
     urgent,
     moneyMoves,
     deadlines,
-    staleData: i.staleWarnings,
+    staleData,
     riskAlerts,
     paperStatus,
+    researchStatus,
     nothingUrgent,
     generatedAt: (i.now ?? new Date()).toISOString(),
   }

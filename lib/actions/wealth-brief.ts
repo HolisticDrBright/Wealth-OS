@@ -11,6 +11,7 @@ import { composeBrief, type WealthBrief } from '@/lib/advisory/brief'
 import { getWealthCheckup } from '@/lib/actions/wealth-checkup'
 import { getTaxCalendar } from '@/lib/actions/tax-calendar'
 import { getPaperValidationData } from '@/lib/actions/paper-validation'
+import { getResearchReport } from '@/lib/actions/research'
 
 export async function getWealthBrief(): Promise<WealthBrief> {
   const supabase = await createClient()
@@ -23,7 +24,7 @@ export async function getWealthBrief(): Promise<WealthBrief> {
     })
   }
 
-  const [checkup, calendar, validation, killRes] = await Promise.all([
+  const [checkup, calendar, validation, killRes, research] = await Promise.all([
     getWealthCheckup(),
     getTaxCalendar(),
     getPaperValidationData(),
@@ -32,6 +33,7 @@ export async function getWealthBrief(): Promise<WealthBrief> {
       .select('user_id, enabled')
       .eq('key', 'trading_halted')
       .then(r => r.data ?? [], () => []),
+    getResearchReport().catch(() => ({ available: false, report: null })),
   ])
 
   const killSwitchActive = (killRes as Array<{ user_id: string | null; enabled: boolean }>)
@@ -59,5 +61,13 @@ export async function getWealthBrief(): Promise<WealthBrief> {
       openPositions: validation.openPositions.length,
       tracked: validation.scorecards.length,
     },
+    research: research.available && research.report ? {
+      testedThisWeek: research.report.thisWeek.tested,
+      passedThisWeek: research.report.thisWeek.passed,
+      settingsTried: research.report.settingsTried,
+      topReject: research.report.topReject,
+      decision: research.report.decision,
+      dataIssues: research.report.recentDataIssues,
+    } : null,
   })
 }

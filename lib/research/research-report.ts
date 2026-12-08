@@ -48,6 +48,10 @@ export interface ResearchReport {
   survivors: ResearchIdea[]
   /** One decision for the person, or null. */
   decision: string | null
+  /** Ideas given a verdict in the last 7 days, and how many of them passed. */
+  thisWeek: { tested: number; passed: number }
+  /** Symbols left out of recent validations, with why (named in the morning brief). */
+  recentDataIssues: string[]
 }
 
 const VALIDATION_SOURCES = new Set(['validation', 'research_proposal'])
@@ -62,7 +66,8 @@ function progressText(p: Partial<ValidationState> | null): string | null {
   return null
 }
 
-export function researchReport(rows: ReportTrialRow[]): ResearchReport {
+export function researchReport(rows: ReportTrialRow[], now: Date = new Date()): ResearchReport {
+  const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString()
   const settingsTried = rows.reduce((s, r) => s + Math.max(1, Number(r.combos ?? 1) || 1), 0)
   const validations = rows.filter(r => VALIDATION_SOURCES.has(r.source) && (r.universe?.length ?? 0) > 0)
 
@@ -103,9 +108,20 @@ export function researchReport(rows: ReportTrialRow[]): ResearchReport {
     ? `${survivors[0].strategyId} passed every research gate on ${survivors[0].universe.join(', ')} — decide whether to paper trade it (nothing changes until you do).`
     : null
 
+  const recent = validations.filter(r => (r.tested_at ?? r.updated_at ?? '') >= weekAgo)
+  const thisWeek = {
+    tested: recent.filter(r => r.verdict === 'pass' || r.verdict === 'fail').length,
+    passed: recent.filter(r => r.verdict === 'pass').length,
+  }
+  const issues = new Map<string, string>()
+  for (const r of recent) {
+    for (const i of r.progress?.dataIssues ?? []) if (!issues.has(i.symbol)) issues.set(i.symbol, `${i.symbol} (${i.detail})`)
+  }
+
   return {
     settingsTried, ideasLogged: rows.length, funnel,
     topReject: top ? { gate: top[0], count: top[1] } : null,
-    ideas, survivors, decision,
+    ideas, survivors, decision, thisWeek,
+    recentDataIssues: [...issues.values()],
   }
 }

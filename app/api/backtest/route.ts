@@ -148,7 +148,8 @@ export async function POST(req: NextRequest) {
 
     // Update job to completed
     await admin.from('backtest_jobs')
-      .update({ status: 'completed', completed_at: new Date().toISOString(), metadata: { dataNotes } })
+      // Reproducibility: the commit that computed this and a hash of the exact bars.
+      .update({ status: 'completed', completed_at: new Date().toISOString(), metadata: { dataNotes, codeVersion: codeVersion(), dataHash: dataHash(bars) } })
       .eq('id', job.id)
 
     // Optional: walk-forward analysis

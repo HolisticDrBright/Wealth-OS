@@ -1,5 +1,19 @@
 # Wealth OS Changelog
 
+## 2026-12-08 — Research gates G+H+I: stamps, the morning brief, a guard hook
+
+- **Reproducibility**: backtests you run are stamped with the git commit and
+  a hash of the exact bars (`metadata.codeVersion`, `metadata.dataHash`);
+  validation trials already carry both.
+- **Morning brief** (Home, Advisor): one research line — ideas judged this
+  week, how many passed, where most die, settings tried in all — plus
+  symbols left out for bad data, and "Research: one decision for you" when
+  something passes every gate. A pass is a choice, not an emergency: it
+  never marks the brief urgent.
+- **Claude Code guard hook** (`.claude/hooks/guard.sh`): blocks edits to
+  applied migrations and writes to secrets files; new migrations and
+  `*.example` templates are allowed.
+
 ## 2026-12-08 — Research gates E+F: faster volatility, size-dependent costs
 
 - **Sizing volatility = max(realized, EWMA)** (`ewmaVolFromCloses`,
