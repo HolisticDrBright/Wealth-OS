@@ -90,7 +90,7 @@ beforeEach(() => {
     autopilot_rules: [],
     user_copied_positions: [],
     traders: [{ id: 't1', name: 'T', handle: 't', total_return_pct: 10, win_rate_pct: 60 }],
-    user_settings: [],
+    user_settings: [{ id: 'u1', jurisdiction: 'us' }],
     user_strategy_broker_overrides: [],
     // Funded three-tier ladder: $100/mo essentials → $600 Tier 1 target, held
     // in cash; Explore cap = 10% of the $10,400 outside Safety = $1,040, so the
@@ -141,8 +141,15 @@ describe('POST /api/execute-copy-trades', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(body.executed).toBe(0)
     expect(body.errors.some((e: string) => e.includes('blocked') && e.includes('trading_halted'))).toBe(true)
-    const posUpdate = dbState.writes.find(w => w.table === 'user_copied_positions' && w.op === 'update')
-    expect(posUpdate?.row.status).toBe('failed')
+    expect(dbState.writes.filter(w => ['orders', 'user_copied_positions'].includes(w.table))).toEqual([])
+  })
+
+  it('blocks unknown jurisdiction without creating either pending record', async () => {
+    dbState.tables.user_settings = []
+    const body = await (await POST(request())).json()
+    expect(body.executed).toBe(0)
+    expect(body.errors[0]).toContain('jurisdiction unavailable')
+    expect(dbState.writes.filter(w => ['orders', 'user_copied_positions'].includes(w.table))).toEqual([])
   })
 
   it('denies without the cron secret', async () => {
