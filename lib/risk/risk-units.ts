@@ -18,8 +18,10 @@
 
 import {
   VOL_MIN_OBSERVATIONS, VOL_LOOKBACK_DAYS, DEFAULT_ANNUAL_VOL, VOL_FLOOR_ANNUAL,
-  EXPLORE_RISK_REFERENCE_VOL, MAX_POSITION_RISK_SHARE,
+  EXPLORE_RISK_REFERENCE_VOL, MAX_POSITION_RISK_SHARE, DATA_BLOCK_RECENT_DAYS,
 } from '@/lib/config/product-defaults'
+import type { PriceBar } from '@/lib/backtester'
+import { checkSymbolBars } from '@/lib/data/bar-checks'
 
 export type RiskClass = 'stocks' | 'options' | 'crypto' | 'forex' | 'polymarket' | 'multi-asset'
 export type VolSource = 'realized' | 'default' | 'binary'
@@ -124,14 +126,20 @@ export function historySymbol(symbol: string, assetClass: string | null | undefi
   return s
 }
 
-const _closes = new Map<string, { closes: number[]; at: number }>()
+const _series = new Map<string, { bars: PriceBar[]; at: number }>()
 const CLOSE_CACHE_MS = 12 * 3_600_000
 
-export async function fetchDailyCloses(symbol: string, assetClass: string | null | undefined): Promise<number[]> {
+/**
+ * Daily OHLCV bars for a symbol over VOL_LOOKBACK_DAYS (network, cached
+ * 12 h). Dates are in the exchange's own time zone, so a forex bar that
+ * opens at 23:00 UTC is dated the day it trades. [] when there is no daily
+ * series (binary markets, options) or the feed is unreachable.
+ */
+export async function fetchDailySeries(symbol: string, assetClass: string | null | undefined): Promise<PriceBar[]> {
   const ySym = historySymbol(symbol, assetClass)
   if (!ySym) return []
-  const hit = _closes.get(ySym)
-  if (hit && Date.now() - hit.at < CLOSE_CACHE_MS) return hit.closes
+  const hit = _series.get(ySym)
+  if (hit && Date.now() - hit.at < CLOSE_CACHE_MS) return hit.bars
   try {
     const period2 = Math.floor(Date.now() / 1000)
     const period1 = period2 - VOL_LOOKBACK_DAYS * 86_400
@@ -141,16 +149,61 @@ export async function fetchDailyCloses(symbol: string, assetClass: string | null
     )
     if (!res.ok) return []
     const data: unknown = await res.json()
-    const result = ((data as Record<string, unknown>)?.chart as Record<string, unknown>)?.result as unknown[]
-    const quote = (((result?.[0] as Record<string, unknown>)?.indicators as Record<string, unknown>)
-      ?.quote as unknown[])?.[0] as Record<string, unknown>
-    const closes = (quote?.close as Array<number | null> | undefined ?? [])
-      .filter((c): c is number => typeof c === 'number' && c > 0)
-    _closes.set(ySym, { closes, at: Date.now() })
-    return closes
+    const result = (((data as Record<string, unknown>)?.chart as Record<string, unknown>)?.result as unknown[])?.[0] as Record<string, unknown> | undefined
+    const ts = (result?.timestamp as Array<number | null> | undefined) ?? []
+    const offset = Number(((result?.meta as Record<string, unknown>)?.gmtoffset) ?? 0) || 0
+    const q = (((result?.indicators as Record<string, unknown>)?.quote as unknown[])?.[0] ?? {}) as Record<string, Array<number | null> | undefined>
+    const bars: PriceBar[] = []
+    const n = Math.max(ts.length, q.close?.length ?? 0)
+    for (let i = 0; i < n; i++) {
+      const close = q.close?.[i]
+      const t = ts[i]
+      if (typeof close !== 'number' || !(close > 0)) continue
+      bars.push({
+        symbol: ySym,
+        // No timestamp → kept for volatility, but undated (the data check skips it).
+        date: typeof t === 'number' ? new Date((t + offset) * 1000).toISOString().slice(0, 10) : '',
+        open: q.open?.[i] ?? close, high: q.high?.[i] ?? close, low: q.low?.[i] ?? close, close,
+        volume: q.volume?.[i] ?? undefined,
+      })
+    }
+    _series.set(ySym, { bars, at: Date.now() })
+    return bars
   } catch {
     return []
   }
+}
+
+export async function fetchDailyCloses(symbol: string, assetClass: string | null | undefined): Promise<number[]> {
+  return (await fetchDailySeries(symbol, assetClass)).map(b => b.close)
+}
+
+// ─── Data health (paper review): no new trades on stale or bad prices ───────
+
+export interface DataHealth {
+  ok: boolean
+  reason: string | null
+}
+
+/**
+ * PURE: may a NEW position be opened in this symbol, judging by its recent
+ * daily bars? Blocked when the series is stale, or shows a bad print (gap,
+ * unexplained jump, bad price) within DATA_BLOCK_RECENT_DAYS. No bars at all
+ * (binary markets, options, a feed outage) → nothing to judge → ok.
+ */
+export function dataHealthFrom(symbol: string, allBars: PriceBar[], assetClass: string | null | undefined, today: string): DataHealth {
+  const bars = allBars.filter(b => b.date)
+  if (!bars.length) return { ok: true, reason: null }
+  const cutoff = new Date(new Date(`${today}T00:00:00Z`).getTime() - DATA_BLOCK_RECENT_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const issues = checkSymbolBars(symbol, bars, { assetClass: toRiskClass(assetClass) === 'crypto' ? 'crypto' : 'stocks', asOf: today })
+    .filter(i => i.kind === 'stale' || i.date >= cutoff)
+  return issues.length
+    ? { ok: false, reason: `data_check: ${symbol} — ${issues[0].detail}; no new trades until its prices look right` }
+    : { ok: true, reason: null }
+}
+
+export async function getDataHealth(symbol: string, assetClass: string | null | undefined, now: Date = new Date()): Promise<DataHealth> {
+  return dataHealthFrom(symbol, await fetchDailySeries(symbol, assetClass), assetClass, now.toISOString().slice(0, 10))
 }
 
 /** Volatility for a symbol: realized when there's enough history, else the conservative default. */

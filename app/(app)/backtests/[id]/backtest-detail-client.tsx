@@ -64,6 +64,19 @@ export function BacktestDetailClient({ job, result }: Props) {
         </p>
       </div>
 
+      {/* What this result rests on: invented prices, bad prints, survivor bias. */}
+      {(() => {
+        const notes = (job.metadata?.dataNotes ?? null) as { warning?: string | null; issues?: string[]; survivorship?: string | null } | null
+        if (!notes || (!notes.warning && !notes.issues?.length && !notes.survivorship)) return null
+        return (
+          <div className="space-y-1 rounded-xl border border-orange-500/40 bg-orange-950/20 p-3 text-sm text-orange-100">
+            {notes.warning && <p className="font-medium">{notes.warning}</p>}
+            {notes.issues?.length ? <p>Price data issues: {notes.issues.join('; ')}</p> : null}
+            {notes.survivorship && <p className="text-orange-200/80">{notes.survivorship}</p>}
+          </div>
+        )
+      })()}
+
       {/* KPI grid */}
       <div className="grid grid-cols-4 gap-3">
         {kpis.map(k => (

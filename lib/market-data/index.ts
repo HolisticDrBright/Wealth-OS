@@ -230,6 +230,19 @@ export async function getBarsForSymbols(
   startDate: string,
   endDate: string
 ): Promise<PriceBar[]> {
+  return (await getBarsForSymbolsWithSource(symbols, startDate, endDate)).bars
+}
+
+/**
+ * Like getBarsForSymbols, but says which symbols were filled with SYNTHETIC
+ * bars (no real data found) — a result built on invented prices must say so.
+ */
+export async function getBarsForSymbolsWithSource(
+  symbols: string[],
+  startDate: string,
+  endDate: string
+): Promise<{ bars: PriceBar[]; syntheticSymbols: string[] }> {
+  const syntheticSymbols: string[] = []
   // Try Alpaca bulk
   const results = await Promise.allSettled(
     symbols.map(sym => fetchAlpacaBars(sym, startDate, endDate))
@@ -254,9 +267,10 @@ export async function getBarsForSymbols(
     for (const sym of missing) {
       if (!gotFromYahoo.has(sym.toUpperCase())) {
         bars.push(...generateSyntheticBars(sym, startDate, endDate))
+        syntheticSymbols.push(sym)
       }
     }
   }
 
-  return bars
+  return { bars, syntheticSymbols }
 }

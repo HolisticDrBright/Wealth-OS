@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getExploreUsage, exploreCapVerdict, logExploreCapBlock } from '@/lib/explore/cap'
-import { getAnnualVol, defaultVol, riskUnits, capToRiskCeiling, type VolEstimate } from '@/lib/risk/risk-units'
+import { getAnnualVol, defaultVol, riskUnits, capToRiskCeiling, type VolEstimate, getDataHealth } from '@/lib/risk/risk-units'
 import { ALL_STRATEGIES } from '@/lib/strategies/all-pipeline-strategies'
 import { CIODecisionEngine } from '@/lib/agents/cio-decision-engine'
 import { PaperBroker } from './PaperBroker'
@@ -182,6 +182,15 @@ export async function runPaperTradingPass(
           // per-asset-class default; a binary market's stake is its max loss.
           const vol: VolEstimate = await getAnnualVol(opp.symbol, opp.assetClass)
             .catch(() => ({ vol: defaultVol(opp.assetClass), source: 'default' as const, observations: 0 }))
+
+          // Data check (paper review): no new position on stale or bad prices.
+          // Only ever blocks; a symbol with no daily series is not judged.
+          const health = await getDataHealth(opp.symbol, opp.assetClass).catch(() => ({ ok: true, reason: null }))
+          if (!health.ok) {
+            skipped.missingPrice++
+            skippedDetails.push(skipDetail(key, opp.symbol, opp.assetClass, 'dataCheckBlocked', health.reason ?? 'data check failed', opp.direction, opp.id))
+            continue
+          }
 
           // Book-level gate: regime rotation + book cap on dollars AND on
           // risk units (the smaller allowed size wins). Only ever reduces

@@ -90,6 +90,19 @@ with an expectation on file: validation passes record one automatically;
 tier-1 backtest's trades for the pipeline strategies it covers (a plain
 backtest, so a stricter yardstick).
 
+## Data checks before trading
+
+The same price checks guard new paper trades and copies: a symbol whose
+daily bars are more than 2 sessions old, or that shows a gap, an unexplained
+jump or a bad price in the last 14 days, gets no NEW position until its prices
+look right (exits are never blocked). Symbols without a daily series —
+prediction markets, options — aren't judged. The kill switch also stops new
+strategy positions once 50 are open (Core and Safety holdings don't count).
+
+Backtests you run now say when a symbol had no real data and was filled with
+synthetic (random) prices, list price-data issues, and note survivor bias
+for stock universes.
+
 ## Data
 
 Validation uses real, dividend- and split-adjusted daily bars from Yahoo.

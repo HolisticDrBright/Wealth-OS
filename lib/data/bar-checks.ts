@@ -10,7 +10,8 @@
  *   price      a price at or below zero, or negative volume
  *   gap        more than DATA_MAX_MISSING_SESSIONS trading sessions missing
  *   jump       a close-to-close move beyond DATA_MAX_JUMP_SIGMA standard
- *              deviations (the bar's own move left out of the estimate).
+ *              deviations (the move and its neighbours left out of the
+ *              estimate, so a print that reverts next day can't hide).
  *              Moves matching a common split ratio are named as a likely
  *              unadjusted split.
  *   stale      the last bar is more than DATA_MAX_AGE_BARS sessions old
@@ -124,8 +125,10 @@ export function checkSymbolBars(symbol: string, bars: PriceBar[], o: BarCheckOpt
     }
   }
 
-  // Jumps: |log return| beyond maxSigma × the standard deviation of all the
-  // OTHER returns (leave-one-out, so one huge print can't hide itself).
+  // Jumps: |log return| beyond maxSigma × the standard deviation of the
+  // OTHER returns, leaving out the move and its neighbours — a one-day bad
+  // print makes two big moves (up, then back down) that would otherwise
+  // inflate each other's yardstick and hide.
   const rets: number[] = []
   for (let i = 1; i < sorted.length; i++) {
     if (sorted[i - 1].close > 0 && sorted[i].close > 0) rets.push(Math.log(sorted[i].close / sorted[i - 1].close))
@@ -136,8 +139,11 @@ export function checkSymbolBars(symbol: string, bars: PriceBar[], o: BarCheckOpt
     const sum = rets.reduce((s, r) => s + r, 0)
     const sumSq = rets.reduce((s, r) => s + r * r, 0)
     for (let i = 0; i < n; i++) {
-      const m = (sum - rets[i]) / (n - 1)
-      const v = (sumSq - rets[i] * rets[i] - (n - 1) * m * m) / (n - 2)
+      let exSum = 0, exSq = 0, k = 0
+      for (let j = Math.max(0, i - 1); j <= Math.min(n - 1, i + 1); j++) { exSum += rets[j]; exSq += rets[j] * rets[j]; k++ }
+      const others = n - k
+      const m = (sum - exSum) / others
+      const v = (sumSq - exSq - others * m * m) / (others - 1)
       const sd = Math.sqrt(Math.max(v, 0))
       if (sd > 0 && Math.abs(rets[i] - m) > maxSigma * sd) {
         const ratio = sorted[i + 1].close / sorted[i].close

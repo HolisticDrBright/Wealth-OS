@@ -23,7 +23,7 @@ import {
 import { getBroker, type BrokerCache } from '@/lib/brokers/BrokerFactory'
 import { preExecutionGuard, DEFAULT_MANUAL_EDGE } from '@/lib/broker-adapters/execution-guard'
 import { exploreCapAllows, logExploreCapBlock, getExploreUsage } from '@/lib/explore/cap'
-import { getAnnualVol, defaultVol, capToRiskCeiling } from '@/lib/risk/risk-units'
+import { getAnnualVol, defaultVol, capToRiskCeiling, getDataHealth } from '@/lib/risk/risk-units'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -221,6 +221,15 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
           await supabase.from('trader_trades').update({ cio_scored: true }).eq('id', trade.id)
         } catch (cioErr) {
           console.warn('[CIO] analysis failed, proceeding with original size:', cioErr)
+        }
+      }
+
+      // Data check (paper review): no new copy on stale or bad prices.
+      {
+        const health = await getDataHealth(trade.symbol, trade.asset_class).catch(() => ({ ok: true, reason: null }))
+        if (!health.ok) {
+          errors.push(`${trade.symbol}: blocked — ${health.reason}`)
+          continue
         }
       }
 

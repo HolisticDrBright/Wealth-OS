@@ -7,6 +7,8 @@
  *   2. The signal's sleeve is halted (portfolio_sleeves.halted)
  *   3. Portfolio drawdown from high-water mark exceeds risk_controls.max_drawdown_pct
  *   4. Today's realized loss exceeds risk_controls.daily_loss_limit_usd
+ *   5. MAX_OPEN_POSITIONS strategy positions are already open (Core/Safety
+ *      holdings not counted) — a ceiling on how many bets run at once
  *
  * FAILS CLOSED: if the state needed for a check cannot be read (missing
  * migration, query error), the trade is blocked with an explicit reason —
@@ -16,6 +18,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { strategyRowsOnly } from '@/lib/allocation/sleeves'
 import { getRiskControl, getPortfolioUsd } from '@/lib/strategies/risk-controls'
+import { MAX_OPEN_POSITIONS } from '@/lib/config/product-defaults'
 
 export interface RiskCheckResult {
   allowed: boolean
@@ -44,6 +47,9 @@ export interface KillSwitchInputs {
   /** Today's realized P&L in USD (negative = loss). */
   dailyRealizedPnlUsd: number
   dailyLossLimitUsd?: number | null
+  /** Open strategy positions right now, and the most allowed (omitted → no check). */
+  openPositions?: number
+  maxOpenPositions?: number | null
 }
 
 export function evaluateKillSwitch(i: KillSwitchInputs): RiskCheckResult {
@@ -67,6 +73,12 @@ export function evaluateKillSwitch(i: KillSwitchInputs): RiskCheckResult {
     return {
       allowed: false,
       reason: `daily_loss_limit_breached: $${Math.abs(i.dailyRealizedPnlUsd).toFixed(0)} loss > $${i.dailyLossLimitUsd} limit`,
+    }
+  }
+  if (i.maxOpenPositions != null && i.openPositions != null && i.openPositions >= i.maxOpenPositions) {
+    return {
+      allowed: false,
+      reason: `max_open_positions: ${i.openPositions} strategy positions already open (limit ${i.maxOpenPositions})`,
     }
   }
   return { allowed: true }
@@ -159,6 +171,7 @@ export async function preTradeRiskCheck(ctx: PreTradeContext): Promise<RiskCheck
   let dailyRealizedPnlUsd = 0
   let maxDrawdownPct = 20
   let dailyLossLimitUsd: number | null | undefined
+  let openPositions = 0
   try {
     const rc = await getRiskControl(supabase, userId)
     maxDrawdownPct = rc.max_drawdown_pct
@@ -194,8 +207,9 @@ export async function preTradeRiskCheck(ctx: PreTradeContext): Promise<RiskCheck
       if (day === todayUtc) dailyRealizedPnlUsd += pnl
     }
     const series = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
-    const unrealized = strategyRowsOnly((openRes.data ?? []) as Array<OpenRow & { strategy_key?: string | null }>)
-      .reduce((s, r) => s + (r.unrealized_pnl_usd ?? 0), 0)
+    const openStrategyRows = strategyRowsOnly((openRes.data ?? []) as Array<OpenRow & { strategy_key?: string | null }>)
+    openPositions = openStrategyRows.length
+    const unrealized = openStrategyRows.reduce((s, r) => s + (r.unrealized_pnl_usd ?? 0), 0)
 
     // Null equity → drawdown ratio can't be computed (sizing refuses to trade
     // in that state anyway); the flag/sleeve/daily-loss checks still apply.
@@ -214,5 +228,7 @@ export async function preTradeRiskCheck(ctx: PreTradeContext): Promise<RiskCheck
     maxDrawdownPct,
     dailyRealizedPnlUsd,
     dailyLossLimitUsd,
+    openPositions,
+    maxOpenPositions: MAX_OPEN_POSITIONS,
   })
 }

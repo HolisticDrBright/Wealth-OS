@@ -361,6 +361,12 @@ export const DATA_MAX_MISSING_SESSIONS = 1
 /** Product default: a symbol whose last bar is more than this many sessions old is stale — no new trades in it. */
 export const DATA_MAX_AGE_BARS = 2
 
+/** Product default: a bad print (gap, jump, bad price) this many calendar days old or newer blocks new trades in that symbol. */
+export const DATA_BLOCK_RECENT_DAYS = 14
+
+/** Product default: no new strategy position is opened while this many are already open (Core/Safety not counted). */
+export const MAX_OPEN_POSITIONS = 50
+
 // ─── AI committee cost and value (roadmap #7) ───────────────────────────────
 
 /**

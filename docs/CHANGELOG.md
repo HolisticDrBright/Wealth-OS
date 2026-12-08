@@ -1,5 +1,24 @@
 # Wealth OS Changelog
 
+## 2026-12-08 — Research gates D: no trades on bad prices; a cap on open positions
+
+- **Data check before every new position** (paper strategies and copies):
+  `getDataHealth` reads the symbol's dated daily bars (exchange time zone)
+  and blocks a NEW position when they are stale (`DATA_MAX_AGE_BARS`, 2
+  sessions) or show a gap, unexplained jump or bad price within
+  `DATA_BLOCK_RECENT_DAYS` (14). Exits are never blocked; symbols without a
+  daily series aren't judged; a feed outage never blocks.
+- **Jump check hardened**: a one-day bad print that reverts the next day
+  produced two big moves that masked each other; the yardstick now leaves
+  out the move and its neighbours.
+- **Kill switch: `MAX_OPEN_POSITIONS`** (50) — no new strategy position while
+  that many are open. Core and Safety holdings don't count.
+- **Backtests stop hiding invented prices**: a symbol with no real data was
+  silently filled with synthetic bars. The result now says so (job
+  `metadata.dataNotes`, shown on the backtest page), lists price-data issues,
+  notes survivor bias for stock universes, and keeps that run's Sharpe out of
+  the luck tests.
+
 ## 2026-12-08 — Research gates C: paper must match walk-forward
 
 - **New retirement rule `drifted_from_backtest`** (`lib/strategies/drift.ts`):

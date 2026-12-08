@@ -59,6 +59,12 @@ describe('symbol checks', () => {
     expect(s.some(i => i.kind === 'jump' && i.detail.includes('no split to explain it'))).toBe(true)
   })
 
+  it('a one-day bad print that reverts the next day cannot hide behind its own reversal', () => {
+    const blip = good.map((b, i) => (i === 70 ? { ...b, close: b.close * 1.5 } : b))
+    const issues = checkSymbolBars('SPY', blip, { assetClass: 'stocks' })
+    expect(issues.some(i => i.kind === 'jump')).toBe(true)
+  })
+
   it('flags non-positive prices, negative volume and out-of-order dates', () => {
     expect(checkSymbolBars('SPY', good.map((b, i) => (i === 5 ? { ...b, low: 0 } : b)))[0].kind).toBe('price')
     expect(checkSymbolBars('SPY', good.map((b, i) => (i === 5 ? { ...b, volume: -1 } : b)))[0].detail).toBe('negative volume')

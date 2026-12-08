@@ -6,7 +6,8 @@ import { runBacktest } from '@/lib/backtester'
 import { oneWayCostBps } from '@/lib/costs/transaction-costs'
 import { runWalkForward, runMonteCarlo, type WalkForwardConfig } from '@/lib/backtester-advanced'
 import { computePortfolioReturns } from '@/lib/risk-engine'
-import { getBarsForSymbols } from '@/lib/market-data'
+import { getBarsForSymbolsWithSource } from '@/lib/market-data'
+import { checkBars } from '@/lib/data/bar-checks'
 import { logAudit } from '@/lib/audit-log'
 import { logTrial, trialFingerprint, codeVersion, dataHash, equityReturns } from '@/lib/research/trials'
 import { perPeriodSharpe } from '@/lib/stats/deflated-sharpe'
@@ -98,7 +99,21 @@ export async function POST(req: NextRequest) {
   try {
     // Fetch real OHLCV bars (Alpaca → Yahoo → synthetic fallback)
     const allSymbols = [...new Set([...symbols, benchmark_symbol])]
-    const bars = await getBarsForSymbols(allSymbols, start_date, end_date)
+    const { bars, syntheticSymbols } = await getBarsForSymbolsWithSource(allSymbols, start_date, end_date)
+
+    // Say what the result rests on: invented prices, bad prints, survivor bias.
+    const realBars = bars.filter(b => !syntheticSymbols.some(s => s.toUpperCase() === b.symbol.toUpperCase()))
+    const dataCheck = checkBars(realBars, { assetClass: asset_class === 'stock' ? 'stocks' : asset_class })
+    const dataNotes = {
+      syntheticSymbols,
+      issues: dataCheck.issues.map(i => `${i.symbol} ${i.date}: ${i.detail}`),
+      survivorship: ['stock', 'stocks', 'etf'].includes(String(asset_class))
+        ? 'Symbols are today\'s tickers: companies that were delisted are missing, which flatters results (survivor bias).'
+        : null,
+      warning: syntheticSymbols.length
+        ? `No real price data for ${syntheticSymbols.join(', ')} — those series are SYNTHETIC (random), so this result says nothing about them.`
+        : null,
+    }
 
     const typedJob: BacktestJob = {
       ...job,
@@ -130,7 +145,7 @@ export async function POST(req: NextRequest) {
 
     // Update job to completed
     await admin.from('backtest_jobs')
-      .update({ status: 'completed', completed_at: new Date().toISOString() })
+      .update({ status: 'completed', completed_at: new Date().toISOString(), metadata: { dataNotes } })
       .eq('id', job.id)
 
     // Optional: walk-forward analysis
@@ -150,7 +165,8 @@ export async function POST(req: NextRequest) {
       universe: symbols,
       source: trialSource,
       combos: walkForwardOutput?.combosTried ?? 1,
-      sharpe_per_period: perPeriodSharpe(runReturns),
+      // A Sharpe from invented prices must not feed the luck tests' variance.
+      sharpe_per_period: syntheticSymbols.length ? null : perPeriodSharpe(runReturns),
       periods: runReturns.length,
       round_trips: (result.trade_log ?? []).filter(t => t.action === 'sell').length,
       tested_at: new Date().toISOString(),
@@ -186,6 +202,7 @@ export async function POST(req: NextRequest) {
       result: savedResult,
       walkForward: walkForwardOutput,
       monteCarlo: monteCarloOutput,
+      dataNotes,
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
