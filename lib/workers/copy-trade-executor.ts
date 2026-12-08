@@ -81,6 +81,7 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
       .eq('user_id', userId)
       .eq('is_active', true)
       .order('priority', { ascending: true })
+    if (!rulesRows) { errors.push('Copy rules unavailable'); continue }
     const rules: AutopilotRule[] = rulesRows ?? []
 
     // Get recent trades not yet copied by this user
@@ -111,7 +112,12 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
       .eq('user_id', userId)
       .gte('opened_at', startOfDay.toISOString())
 
-    const todaySpend = (todayPositions ?? []).reduce((s, p) => s + (p.notional_value ?? 0), 0)
+    if (!alreadyCopied || !todayPositions || todayPositions.some(p =>
+      p.notional_value == null || !Number.isFinite(Number(p.notional_value)) || Number(p.notional_value) < 0)) {
+      errors.push('Copy history unavailable or invalid')
+      continue
+    }
+    let todaySpend = todayPositions.reduce((sum, p) => sum + Number(p.notional_value), 0)
 
     for (const trade of recentTrades) {
       if (copiedIds.has(trade.id)) continue
@@ -120,11 +126,11 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
       // Compute copy size
       const copyNotional = Math.min(
         (trade.notional_value ?? 1000) * (maxPct / 100),
-        maxDaily ? Math.max(0, maxDaily - todaySpend) : Infinity,
+        maxDaily != null ? Math.max(0, maxDaily - todaySpend) : Infinity,
         50000
       )
 
-      if (copyNotional < 1) continue
+      if (!Number.isFinite(copyNotional) || copyNotional < 1) continue
 
       // ── Evaluate autopilot rules (first-match wins) ──────────────────────
       const { data: traderRow } = await supabase
@@ -253,6 +259,12 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
         }
       }
 
+      if (!Number.isFinite(approvedNotional) || approvedNotional < 1 ||
+          (maxDaily != null && todaySpend + approvedNotional > maxDaily)) {
+        errors.push(trade.symbol + ': invalid size or daily cap exceeded')
+        continue
+      }
+
       // ── Route to broker via jurisdiction-aware selectBroker ─────────────────
       // Read user's jurisdiction from settings
       const { data: userSettingsRow } = await supabase
@@ -363,6 +375,8 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
       }
 
       const adapter = await getBroker(selectedBroker.broker, userId, supabase, brokerCache)
+      todaySpend += approvedNotional
+      copiedIds.add(trade.id)
       const result = await adapter.execute({
         symbol: trade.symbol,
         asset_class: trade.asset_class,
