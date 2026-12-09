@@ -101,7 +101,7 @@ export default function LandingPage() {
       </section>
 
       </main>
-      <footer className="border-t border-line-strong px-8 py-6 text-center text-xs text-gray-400">
+      <footer className="border-t border-line-strong px-8 py-6 text-center text-xs text-text-1">
         © 2026 Wealth OS. Built to help you build wealth.
       </footer>
     </div>
