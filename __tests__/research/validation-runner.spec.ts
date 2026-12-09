@@ -5,6 +5,7 @@ vi.mock('@/lib/market-data', () => ({ getBarsAdjusted: vi.fn(async () => []) }))
 import { universeClass, mergeGrid, seedFor, planFor, runResearchValidation } from '@/lib/research/validation-runner'
 import { STRATEGY_REGISTRY } from '@/lib/strategies/all-strategies'
 import { researchReport, type ReportTrialRow } from '@/lib/research/research-report'
+import { getBarsAdjusted } from '@/lib/market-data'
 
 describe('runner helpers', () => {
   it('maps asset classes to validation universes', () => {
@@ -41,7 +42,9 @@ describe('runner helpers', () => {
 })
 
 /** A tiny chainable Supabase stand-in: every read is empty, writes are recorded. */
-function fakeSupabase() {
+function fakeSupabase({ claimed = true, statsError = false, saved = true }: {
+  claimed?: boolean; statsError?: boolean; saved?: boolean
+} = {}) {
   const writes: Array<{ table: string; op: string; row: unknown }> = []
   const chain = (table: string) => {
     const q: Record<string, unknown> = {}
@@ -57,10 +60,44 @@ function fakeSupabase() {
     })
     return self
   }
-  return { client: { from: (t: string) => chain(t) } as never, writes }
+  const rpc = vi.fn((name: string, _args?: unknown) => {
+    if (name === 'research_trial_stats') return { single: async () => ({
+      data: statsError ? null : { trials: 200, rows: 50, sr_variance: null },
+      error: statsError ? { message: 'offline' } : null,
+    }) }
+    return { data: name === 'claim_research_queue' ? claimed : name === 'save_research_checkpoint' ? saved : true, error: null }
+  })
+  const from = vi.fn((t: string) => chain(t))
+  return { client: { from, rpc } as never, writes, from, rpc }
 }
 
 describe('runner', () => {
+  it('leaves the queue untouched when another worker holds the lease', async () => {
+    const { client, from, rpc } = fakeSupabase({ claimed: false })
+    const r = await runResearchValidation(client, { budgetMs: 30_000 })
+    expect(r).toMatchObject({ steps: [], idle: false, note: 'Another research worker is already running.' })
+    expect(from).not.toHaveBeenCalled()
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['claim_research_queue'])
+  })
+
+  it.each([true, false])('does not report an unsaved verdict (stats error: %s)', async statsError => {
+    vi.mocked(getBarsAdjusted).mockResolvedValue([{ symbol: 'SPY', date: '2024-01-02', open: 10, high: 11, low: 9, close: 10 }])
+    const { client, rpc } = fakeSupabase({ statsError, saved: false })
+    const run = runResearchValidation(client, { budgetMs: 30_000 })
+    try {
+      if (statsError) {
+        await expect(run).rejects.toThrow('Research trial count unavailable')
+        expect(rpc.mock.calls.map(([name]) => name)).not.toContain('save_research_checkpoint')
+      } else {
+        await expect(run).resolves.toMatchObject({ steps: [], idle: false, note: expect.stringContaining('not saved') })
+        expect(rpc.mock.calls.map(([name]) => name)).toContain('save_research_checkpoint')
+      }
+      expect(rpc.mock.calls.at(-1)?.[0]).toBe('release_research_queue')
+    } finally {
+      vi.mocked(getBarsAdjusted).mockResolvedValue([])
+    }
+  })
+
   it('a data outage never fails a strategy — it waits for the next run', async () => {
     const { client, writes } = fakeSupabase()
     const r = await runResearchValidation(client, { budgetMs: 30_000 })

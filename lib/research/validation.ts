@@ -163,7 +163,7 @@ export function periodsPerYearFor(cal: Calendar): number { return cal === 'daily
 
 /** Annualized Sharpe of daily returns after a cash rate — the backtester's own convention. */
 export function annualizedSharpe(returns: number[], riskFreeAnnual = 0.05): number {
-  if (returns.length < 2) return 0
+  if (returns.length < 2 || returns.every(r => r === returns[0])) return 0
   const rf = riskFreeAnnual / 252
   const ex = returns.map(r => r - rf)
   const m = ex.reduce((s, r) => s + r, 0) / ex.length

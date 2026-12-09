@@ -4,8 +4,10 @@
  *
  * Docs: https://yahoo-finance2.doublesharp.com/
  */
-import yahooFinance from 'yahoo-finance2'
+import YahooFinance from 'yahoo-finance2'
 import type { PriceBar } from '@/lib/backtester'
+
+const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] })
 
 export interface YahooQuote {
   symbol: string
@@ -46,8 +48,7 @@ export async function fetchHistoricalBars(
   opts: { adjusted?: boolean } = {},
 ): Promise<PriceBar[]> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result: any = await (yahooFinance as any).chart(symbol, {
+    const result = await yahooFinance.chart(symbol, {
       period1: startDate,
       period2: endDate,
       interval: '1d',
@@ -90,8 +91,7 @@ export async function fetchBarsForSymbols(
 /** Get a live/delayed quote for one symbol. */
 export async function fetchYahooQuote(symbol: string): Promise<YahooQuote | null> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const q: any = await (yahooFinance as any).quote(symbol)
+    const q = await yahooFinance.quote(symbol)
     if (!q) return null
     return {
       symbol: symbol.toUpperCase(),

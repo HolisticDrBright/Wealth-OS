@@ -23,6 +23,10 @@ Ideas come from:
 2. research proposals (weekly ideation) that name a backtestable strategy and
    a parameter change — tested automatically, never twice;
 3. backtests you run on the Backtests page (logged and counted; not judged).
+   Distinct date windows and research settings produce distinct experiments.
+   Older backtests logged without date windows cannot be reconstructed from
+   the trial log alone. An unavailable trial count pauses validation and
+   leaves the corresponding readiness gates unevaluated.
 
 New alpha hypotheses from ideation must state their edge in **one sentence**
 and name **who loses on the other side**; ideas that can't are dropped.
@@ -89,6 +93,8 @@ with an expectation on file: validation passes record one automatically;
 `npx tsx lib/workers/backtest/tier1-runner.ts --save-expectations` records the
 tier-1 backtest's trades for the pipeline strategies it covers (a plain
 backtest, so a stricter yardstick).
+The two sources are stored separately. When both exist, the weekly review
+uses the walk-forward expectation.
 
 ## Data checks before trading
 
@@ -124,6 +130,14 @@ bankrupt (survivor bias) — the small, liquid ETF universes keep this small.
 
 ## Running it
 
+Apply `20260704g_research_proposals.sql` if the proposal table is missing,
+then `20260704u_strategy_trials.sql`, `20260704v_strategy_expectations.sql`,
+and `20261209061443_research_queue_integrity.sql`, in that order. Give the
+operator accounts confirmed email addresses and add those addresses to the
+server-only `ADMIN_EMAILS` allowlist to enable the manual run button.
+Install `20261209064008_manual_backtest_storage.sql` to support Backtests
+on databases bootstrapped without the full base schema.
+
 - **Daily**: the ops cron gives the queue up to `RESEARCH_CRON_BUDGET_MS` (20 s)
   and resumes next day.
 - **Overnight** (recommended — the permutation tests take minutes per idea):
@@ -135,7 +149,12 @@ bankrupt (survivor bias) — the small, liquid ETF universes keep this small.
   Needs `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in
   `.env.local`. Results are stamped with the git commit and a hash of the
   exact price data used.
-- **On demand**: Strategies › Research gates › "Run the queue for 20 seconds".
+- **On demand**: Strategies › Research gates › "Run the queue for 20 seconds"
+  (operators only).
+
+Cron, CLI and manual runs share a single expiring database lease. A busy
+worker leaves the queue untouched. A stopped worker's saved progress can
+resume once its lease is released or expires.
 
 ## Reproducibility and guardrails
 

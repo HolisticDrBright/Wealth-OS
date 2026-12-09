@@ -24,6 +24,7 @@ import {
 } from '@/lib/paper-trading/scorecard-core'
 import { computeAttribution, type AttributionTrade } from '@/lib/paper-trading/attribution'
 import { LADDER_KEYS_FILTER } from '@/lib/allocation/sleeves'
+import { loadTrialStats, luckFamilySize } from '@/lib/research/trials'
 
 interface PositionRow {
   strategy_key: string
@@ -74,7 +75,7 @@ export async function loadScorecardsForUser(
   supabase: SupabaseClient,
   userId: string
 ): Promise<PaperScorecard[]> {
-  const [positions, trades, audits, shadows, runs, enabled] = await Promise.all([
+  const [positions, trades, audits, shadows, runs, enabled, trialStats] = await Promise.all([
     supabase
       .from('paper_positions')
       .select('strategy_key, asset_class, status, closed_at, realized_pnl_pct, notional_usd, exit_reason').not('strategy_key', 'in', LADDER_KEYS_FILTER)
@@ -113,6 +114,7 @@ export async function loadScorecardsForUser(
       .select('strategy_key, paper_enabled')
       .eq('user_id', userId)
       .then(r => (r.data ?? []) as EnabledRow[], () => [] as EnabledRow[]),
+    loadTrialStats(supabase),
   ])
 
   // ── Per-strategy aggregation ────────────────────────────────────────────────
@@ -208,6 +210,7 @@ export async function loadScorecardsForUser(
   ])
 
   const out: PaperScorecard[] = []
+  const strategiesTested = trialStats ? luckFamilySize(closedByStrategy.size, trialStats.trials) : null
   for (const strategyKey of universe) {
     const registryAsset = STRATEGY_REGISTRY_CONFIG[strategyKey as StrategyKey]?.assetClass
     const assetClass = assetClassByStrategy.get(strategyKey) ?? registryAsset ?? 'unknown'
@@ -235,6 +238,7 @@ export async function loadScorecardsForUser(
         ? shadowRets.reduce((s, r) => s + r, 0) / shadowRets.length
         : null,
       closedShadowTrades: shadowRets.length,
+      strategiesTested,
     })
     // Item 7: attribution decomposition — 'not enough data' components stay
     // null instead of being fabricated.

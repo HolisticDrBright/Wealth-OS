@@ -84,7 +84,9 @@ export async function runRetirementReview(
     const { data } = await admin.from('strategy_expectations').select('strategy_key, source, trade_returns')
     for (const r of (data ?? []) as Array<{ strategy_key: string; source: string; trade_returns: unknown }>) {
       const tradeReturns = Array.isArray(r.trade_returns) ? (r.trade_returns as unknown[]).filter((x): x is number => typeof x === 'number') : []
-      expectations.set(r.strategy_key, { tradeReturns, source: r.source })
+      if (r.source === 'validation' || !expectations.has(r.strategy_key)) {
+        expectations.set(r.strategy_key, { tradeReturns, source: r.source })
+      }
     }
   } catch { /* no expectations → the drift rule is skipped */ }
 

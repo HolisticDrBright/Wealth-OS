@@ -96,7 +96,7 @@ function makeOpp(): Opportunity {
 function makeSupabase(): SupabaseClient {
   return {
     from: vi.fn().mockReturnValue({
-      insert: vi.fn().mockReturnValue({ then: vi.fn() }),
+      insert: vi.fn().mockResolvedValue({ error: null }),
     }),
   } as unknown as SupabaseClient
 }

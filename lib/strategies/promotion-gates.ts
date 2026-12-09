@@ -65,7 +65,7 @@ export interface PaperTradeStats {
    * How many ideas the luck correction charges for: strategies with a record
    * plus every idea in the research trial log (see luckFamilySize).
    */
-  strategiesTested?: number
+  strategiesTested?: number | null
 }
 
 export interface ShadowComparison {
@@ -183,7 +183,14 @@ export function evaluatePaperToLive(
   // 6. Edge beyond luck (roadmap #4): with many ideas tested, some look good
   //    by chance. Per-trade net returns must clear a Bonferroni-corrected
   //    one-sided t threshold.
-  if (stats.tradeReturnsPct !== undefined) {
+  if (stats.tradeReturnsPct !== undefined && stats.strategiesTested === null) {
+    for (const name of ['Edge beyond luck', 'Selection bias']) {
+      criteria.push({
+        name, required: 'complete research trial count', actual: 'research trial count unavailable',
+        pass: false, evaluable: false,
+      })
+    }
+  } else if (stats.tradeReturnsPct !== undefined) {
     const m = Math.max(1, stats.strategiesTested ?? 1)
     const z = luckThreshold(m)
     const net = stats.tradeReturnsPct.map(r => r - feeDrag)

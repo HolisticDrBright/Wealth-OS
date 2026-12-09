@@ -25,6 +25,11 @@ describe('trial fingerprint — one idea, one row', () => {
     expect(trialFingerprint({ ...base, source: 'research_proposal' })).toBe(trialFingerprint(base))
   })
 
+  it('treats the same manual strategy on different date windows as distinct experiments', () => {
+    const one = { ...base, source: 'backtest' as const, params: { startDate: '2024-01-01', endDate: '2024-12-31' } }
+    expect(trialFingerprint(one)).not.toBe(trialFingerprint({ ...one, params: { ...one.params, startDate: '2024-03-01' } }))
+  })
+
   it('canonical JSON drops undefined keys and sorts nested keys', () => {
     expect(canonicalJson({ b: 1, a: { d: 2, c: undefined } })).toBe('{"a":{"d":2},"b":1}')
   })
@@ -108,6 +113,14 @@ describe('paper → live: selection bias (deflated Sharpe) gate', () => {
     const c = gate(strong.slice(0, 10), 5)
     expect(c.evaluable).toBe(false)
     expect(c.actual).toContain('30 closed trades')
+  })
+
+  it('cannot indicate readiness without a complete trial count', () => {
+    const result = evaluatePaperToLive('x', { ...stats(strong, 300), strategiesTested: null }, 0.1, noShadow)
+    expect(result.ready).toBe(false)
+    for (const name of ['Edge beyond luck', 'Selection bias']) {
+      expect(result.criteria.find(c => c.name === name)).toMatchObject({ pass: false, evaluable: false })
+    }
   })
 
   it('is only added when per-trade returns are given (retirement snapshots are unchanged)', () => {

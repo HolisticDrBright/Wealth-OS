@@ -265,12 +265,13 @@ if (require.main === module || (typeof process !== 'undefined' && process.argv[1
       for (const r of results) {
         const rets = trades.filter(t => t.strategyKey === r.strategyKey && t.actualReturn != null).map(t => t.actualReturn as number)
         if (!rets.length) continue
-        const prof = expectedProfile(rets)
+        const sample = rets.slice(-500)
+        const prof = expectedProfile(sample)
         const { error } = await supabase.from('strategy_expectations').upsert({
-          strategy_key: r.strategyKey, source: 'tier1_backtest', trade_returns: rets.slice(-500),
+          strategy_key: r.strategyKey, source: 'tier1_backtest', trade_returns: sample,
           per_trade_sharpe: prof.perTradeSharpe, max_drawdown: prof.maxDrawdown, trades: prof.trades,
           recorded_at: new Date().toISOString(),
-        }, { onConflict: 'strategy_key' })
+        }, { onConflict: 'strategy_key,source' })
         console.log(error ? `  expectation for ${r.strategyKey} not saved: ${error.message}` : `  expectation saved for ${r.strategyKey}`)
       }
     }

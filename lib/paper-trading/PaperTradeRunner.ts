@@ -374,23 +374,26 @@ export async function runPaperTradingPass(
   }
   alertRunErrors(supabase, userId, errors)
 
-  // Persist run record (fire-and-forget — never blocks the response)
-  supabase.from('paper_trade_runs').insert({
-    user_id:             userId,
-    run_at:              runAt,
-    strategies_run:      result.strategiesRun,
-    opportunities_found: result.opportunitiesFound,
-    decisions_execute:   result.decisionsExecute,
-    decisions_block:     result.decisionsBlock,
-    positions_opened:    result.positionsOpened,
-    positions_closed:    result.positionsClosed,
-    skipped:             result.skipped,
-    skipped_details:     result.skippedDetails,
-    errors:              result.errors,
-    regime,
-  }).then(({ error }) => {
+  // Save the reasons before returning so scheduled runtimes cannot drop this write.
+  try {
+    const { error } = await supabase.from('paper_trade_runs').insert({
+      user_id:             userId,
+      run_at:              runAt,
+      strategies_run:      result.strategiesRun,
+      opportunities_found: result.opportunitiesFound,
+      decisions_execute:   result.decisionsExecute,
+      decisions_block:     result.decisionsBlock,
+      positions_opened:    result.positionsOpened,
+      positions_closed:    result.positionsClosed,
+      skipped:             result.skipped,
+      skipped_details:     result.skippedDetails,
+      errors:              result.errors,
+      regime,
+    })
     if (error) console.warn('[paper-trading] run record error:', error.message)
-  })
+  } catch (error) {
+    console.warn('[paper-trading] run record error:', error)
+  }
 
   return result
 }

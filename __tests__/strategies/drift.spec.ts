@@ -138,7 +138,10 @@ describe('weekly retirement review with an expectation on file', () => {
       paper_positions: paper,
       strategy_gate_snapshots: [],
       strategy_retirement_log: [],
-      strategy_expectations: [{ strategy_key: 'carry_trade', source: 'validation', trade_returns: tested.tradeReturns }],
+      strategy_expectations: [
+        { strategy_key: 'carry_trade', source: 'validation', trade_returns: tested.tradeReturns },
+        { strategy_key: 'carry_trade', source: 'tier1_backtest', trade_returns: [] },
+      ],
     })
     const run = await runRetirementReview(admin, { now: NOW, benchmarks: { spy: new Map(), btc: new Map(), fx: new Map() } })
     expect(run.retired).toEqual([{ userId: 'u1', strategyKey: 'carry_trade', rule: 'drifted_from_backtest' }])

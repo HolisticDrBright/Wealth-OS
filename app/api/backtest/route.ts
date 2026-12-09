@@ -4,7 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { apiSuccess, apiError } from '@/lib/api'
 import { runBacktest } from '@/lib/backtester'
 import { oneWayCostBps } from '@/lib/costs/transaction-costs'
-import { runWalkForward, runMonteCarlo, type WalkForwardConfig } from '@/lib/backtester-advanced'
+import { gridCombinations, runWalkForward, runMonteCarlo, type WalkForwardConfig } from '@/lib/backtester-advanced'
+import { STRATEGY_REGISTRY } from '@/lib/strategies/all-strategies'
 import { computePortfolioReturns } from '@/lib/risk-engine'
 import { getBarsForSymbolsWithSource } from '@/lib/market-data'
 import { checkBars } from '@/lib/data/bar-checks'
@@ -126,6 +127,20 @@ export async function POST(req: NextRequest) {
     // Charge realistic venue costs — zero-cost backtests overstate turnover-heavy
     // strategies. Job asset_class uses singular 'stock'; cost model uses 'stocks'.
     const costClass = asset_class === 'stock' ? 'stocks' : asset_class
+    const strategyId = strategy_id ?? 'momentum'
+    const experiment = {
+      startDate: job.start_date, endDate: job.end_date, assetClass: costClass,
+      initialCapitalUsd: Number(job.initial_capital_usd), rebalanceFrequency: job.rebalance_frequency,
+      benchmarkSymbol: job.benchmark_symbol, oneWayCostBps: oneWayCostBps(costClass), impactCoefficient: IMPACT_Y,
+    }
+    const stamp = { code_version: codeVersion(), data_hash: dataHash(bars) }
+    const baseTrial = {
+      fingerprint: trialFingerprint({ source: 'backtest', strategyId, params: experiment, universe: symbols }),
+      strategy_id: strategyId, universe: symbols, source: 'backtest' as const, combos: 1, ...stamp,
+    }
+    if (!await logTrial(admin, baseTrial, { keepExisting: true })) {
+      throw new Error('Could not record the experiment in the research trial log.')
+    }
     const { result, error: btError } = await runBacktest({
       job: typedJob, bars, oneWayCostBps: oneWayCostBps(costClass),
       // Bigger orders move the price: charge the square-root impact too.
@@ -140,43 +155,44 @@ export async function POST(req: NextRequest) {
     }
 
     // Save result
-    const { data: savedResult } = await admin
+    const { data: savedResult, error: saveError } = await admin
       .from('backtest_results')
       .insert({ ...result, id: undefined })
       .select()
       .single()
+    if (saveError || !savedResult) throw new Error('Could not save the backtest results.')
 
     // Update job to completed
     await admin.from('backtest_jobs')
       // Reproducibility: the commit that computed this and a hash of the exact bars.
-      .update({ status: 'completed', completed_at: new Date().toISOString(), metadata: { dataNotes, codeVersion: codeVersion(), dataHash: dataHash(bars) } })
+      .update({ status: 'completed', completed_at: new Date().toISOString(), metadata: { dataNotes, codeVersion: stamp.code_version, dataHash: stamp.data_hash } })
       .eq('id', job.id)
 
     // Optional: walk-forward analysis
     let walkForwardOutput = null
     if (run_walk_forward) {
+      const grid = STRATEGY_REGISTRY.get(strategyId)?.paramGrid() ?? null
+      const params = { ...experiment, grid, trainDays: 252, testDays: 63 }
+      const saved = await logTrial(admin, {
+        ...baseTrial, source: 'walk_forward',
+        fingerprint: trialFingerprint({ source: 'walk_forward', strategyId, params, universe: symbols }),
+        combos: grid ? Math.max(1, gridCombinations(grid).length) : 1,
+      }, { keepExisting: true })
+      if (!saved) throw new Error('Could not record the walk-forward experiment in the research trial log.')
       const wfConfig: WalkForwardConfig = { job: typedJob, bars, oneWayCostBps: oneWayCostBps(costClass), impactCoefficient: IMPACT_Y }
       walkForwardOutput = await runWalkForward(wfConfig).catch(() => null)
     }
 
-    // Every backtest is an idea tried: log it so the luck tests charge for it
-    // (a repeat of the same strategy + symbols is the same idea, not a new one).
-    const trialSource = walkForwardOutput ? 'walk_forward' as const : 'backtest' as const
+    // The reservation already counts this run even if saving the metrics fails.
     const runReturns = equityReturns(result.equity_curve)
     await logTrial(admin, {
-      fingerprint: trialFingerprint({ source: trialSource, strategyId: strategy_id ?? 'momentum', params: null, universe: symbols }),
-      strategy_id: strategy_id ?? 'momentum',
-      universe: symbols,
-      source: trialSource,
-      combos: walkForwardOutput?.combosTried ?? 1,
+      ...baseTrial,
       // A Sharpe from invented prices must not feed the luck tests' variance.
       sharpe_per_period: syntheticSymbols.length ? null : perPeriodSharpe(runReturns),
       periods: runReturns.length,
       round_trips: (result.trade_log ?? []).filter(t => t.action === 'sell').length,
       tested_at: new Date().toISOString(),
-      code_version: codeVersion(),
-      data_hash: dataHash(bars),
-    }, { keepExisting: true })
+    })
 
     // Optional: Monte Carlo simulation
     let monteCarloOutput = null

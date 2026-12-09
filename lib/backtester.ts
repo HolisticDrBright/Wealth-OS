@@ -81,7 +81,7 @@ function annualize(totalReturnPct: number, days: number): number {
 }
 
 function computeSharpe(returns: number[], riskFreeAnnual = 0.05): number {
-  if (returns.length < 2) return 0
+  if (returns.length < 2 || returns.every(r => r === returns[0])) return 0
   const rf = riskFreeAnnual / 252
   const excess = returns.map(r => r - rf)
   const mean = excess.reduce((s, r) => s + r, 0) / excess.length

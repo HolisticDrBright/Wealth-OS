@@ -11,6 +11,10 @@ import type { PriceBar } from '@/lib/backtester'
 const days = (n: number) => Array.from({ length: n }, (_, i) => `D${String(i).padStart(5, '0')}`)
 
 describe('history split', () => {
+  it('does not report an extreme Sharpe for an unchanged equity curve', () => {
+    expect(annualizedSharpe(Array(2200).fill(0))).toBe(0)
+  })
+
   it('locks away the last 30% the first time', () => {
     const s = splitHistory(days(100), null)!
     expect(s.isEnd).toBe('D00069')

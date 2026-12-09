@@ -224,7 +224,7 @@ describe('wiring — additional gates, in the right order', () => {
   it('copy executor: the ceiling shrinks the copy before it is recorded or sent', () => {
     const src = read('lib/workers/copy-trade-executor.ts')
     expect(src.indexOf('capToRiskCeiling(')).toBeGreaterThan(-1)
-    expect(src.indexOf('capToRiskCeiling(')).toBeLessThan(src.indexOf("from('user_copied_positions')\n        .insert"))
+    expect(src.indexOf('capToRiskCeiling(')).toBeLessThan(src.search(/from\('user_copied_positions'\)\s*\.insert\(/))
     expect(src.indexOf('capToRiskCeiling(')).toBeLessThan(src.indexOf('adapter.execute('))
   })
   it('the pro-mode Risk Room shows risk share next to dollar share per book', () => {

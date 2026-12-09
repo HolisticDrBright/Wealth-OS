@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { composeBrief, type BriefInputs } from '@/lib/advisory/brief'
 import { researchReport, type ReportTrialRow } from '@/lib/research/research-report'
 
@@ -65,12 +65,15 @@ describe('research report: this week and data issues', () => {
 
 describe('Claude Code guard hook', () => {
   const root = process.cwd()
-  const hook = join(root, '.claude', 'hooks', 'guard.sh')
+  const gitDir = process.platform === 'win32' ? execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim() : ''
+  const gitBash = join(gitDir, '..', '..', '..', 'bin', 'bash.exe')
+  const bash = process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash'
   const run = (file: string): number => {
     try {
-      execFileSync(hook, [], {
-        input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: join(root, file) } }),
-        env: { ...process.env, CLAUDE_PROJECT_DIR: root }, stdio: ['pipe', 'pipe', 'pipe'],
+      const normalizedRoot = root.replaceAll('\\', '/')
+      execFileSync(bash, ['./.claude/hooks/guard.sh'], {
+        input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: `${normalizedRoot}/${file}` } }),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: normalizedRoot }, stdio: ['pipe', 'pipe', 'pipe'],
       })
       return 0
     } catch (e) {

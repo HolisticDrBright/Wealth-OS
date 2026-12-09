@@ -111,10 +111,10 @@ describe('approval before automation (simple mode)', () => {
   it('auto-copy is locked behind the practice run in EVERY mode', () => {
     const src = read('lib/actions/traders.ts')
     const gate = src.indexOf('practiceRunProgress')
-    const write = src.indexOf("from('user_followed_traders')\n    .update", gate)
+    const update = src.slice(gate).search(/from\('user_followed_traders'\)\s*\.update\(/)
     expect(gate).toBeGreaterThan(-1)
     expect(src).toContain('practice_run_incomplete')
-    expect(write).toBeGreaterThan(gate)
+    expect(update).toBeGreaterThan(0)
   })
 
   it('enabling a strategy requires approval in simple mode and records it', () => {

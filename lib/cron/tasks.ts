@@ -676,8 +676,8 @@ export async function runCronTask(task: string): Promise<CronResult> {
     const results: Record<string, string> = {}
     for (const t of opsTasks) {
       try {
-        await runCronTask(t)
-        results[t] = 'ok'
+        const outcome = await runCronTask(t)
+        results[t] = t === 'research-validate' && typeof outcome?.note === 'string' ? outcome.note : 'ok'
       } catch (e) {
         results[t] = e instanceof Error ? e.message : 'error'
       }

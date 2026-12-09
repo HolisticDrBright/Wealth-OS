@@ -248,6 +248,7 @@ export interface ScorecardInputs {
   rollingBrier: number | null
   shadowAvgReturnPct: number | null
   closedShadowTrades: number
+  strategiesTested?: number | null
 }
 
 export function assembleScorecard(inputs: ScorecardInputs): PaperScorecard {
@@ -265,6 +266,10 @@ export function assembleScorecard(inputs: ScorecardInputs): PaperScorecard {
       avgReturnPct: core.expectancyPct != null ? core.expectancyPct / 100 : null,
       maxDrawdownPct: core.maxDrawdownPct != null ? core.maxDrawdownPct / 100 : null,
       assetClass: inputs.assetClass,
+      ...(inputs.strategiesTested !== undefined ? {
+        tradeReturnsPct: inputs.closedTrades.map(t => t.returnPct),
+        strategiesTested: inputs.strategiesTested,
+      } : {}),
     },
     inputs.rollingBrier,
     { shadowAvgReturnPct: inputs.shadowAvgReturnPct, closedShadowTrades: inputs.closedShadowTrades }

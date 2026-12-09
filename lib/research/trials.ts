@@ -74,12 +74,16 @@ export function luckFamilySize(strategiesWithRecord: number, trialsLogged: numbe
 /** Trial count and Sharpe variance from the log; null when the table can't be read. */
 export async function loadTrialStats(supabase: SupabaseClient): Promise<TrialStats | null> {
   try {
-    const { data, error } = await supabase
-      .from('strategy_trials')
-      .select('combos, sharpe_per_period')
-      .limit(20000)
+    const { data, error } = await supabase.rpc('research_trial_stats').single<{
+      trials: number | string; sr_variance: number | string | null; rows: number | string
+    }>()
     if (error || !data) return null
-    return trialStatsFrom(data as Array<{ combos: number | null; sharpe_per_period: number | null }>)
+    const trials = Number(data.trials)
+    const rows = Number(data.rows)
+    const srVariance = data.sr_variance == null ? null : Number(data.sr_variance)
+    if (!Number.isSafeInteger(trials) || !Number.isSafeInteger(rows) || rows < 0 || trials < rows ||
+        (srVariance != null && (!Number.isFinite(srVariance) || srVariance < 0))) return null
+    return { trials, rows, srVariance }
   } catch {
     return null
   }

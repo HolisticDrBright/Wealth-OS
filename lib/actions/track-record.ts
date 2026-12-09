@@ -104,7 +104,9 @@ export async function getTrackRecord(): Promise<TrackRecordView | null> {
   const keys = Object.keys(STRATEGY_REGISTRY_CONFIG) as StrategyKey[]
   // Luck correction: strategies with a record + every idea in the trial log.
   const trialStats = await loadTrialStats(supabase)
-  const strategiesTested = luckFamilySize(keys.filter(k => (byKey.get(k)?.length ?? 0) > 0).length, trialStats?.trials ?? 0)
+  const strategiesTested = trialStats
+    ? luckFamilySize(keys.filter(k => (byKey.get(k)?.length ?? 0) > 0).length, trialStats.trials)
+    : null
   const brierKeys = keys
     .filter(k => (byKey.get(k)?.length ?? 0) >= BRIER_FETCH_MIN_TRADES)
     .sort((a, b) => (byKey.get(b)?.length ?? 0) - (byKey.get(a)?.length ?? 0))

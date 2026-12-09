@@ -2,11 +2,11 @@ name: Scheduled Strategy Scan
 
 on:
   schedule:
-    # Every 15 minutes during US market hours (13:30-21:00 UTC = 9:30 AM - 5 PM ET)
+    # Frequent weekday scans during the US trading day.
     - cron: '*/15 13-21 * * 1-5'
-    # Crypto and forex run 24/7 -- off-hours scan every 30 min
+    # Half-hour scans outside the weekday window, including weekends.
     - cron: '0,30 0-12,22-23 * * *'
-    - cron: '0,30 0-12,22-23 * * 6-7'
+    - cron: '0,30 13-21 * * SAT,SUN'
   workflow_dispatch:
     inputs:
       reason:

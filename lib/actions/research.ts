@@ -13,23 +13,30 @@ import { getUiMode } from '@/lib/actions/ui-prefs'
 import { researchReport, type ResearchReport, type ReportTrialRow } from '@/lib/research/research-report'
 import { RESEARCH_CRON_BUDGET_MS } from '@/lib/config/product-defaults'
 
-export async function getResearchReport(): Promise<{ available: boolean; report: ResearchReport | null }> {
+function isResearchOperator(user: { email?: string; email_confirmed_at?: string }): boolean {
+  const email = user.email?.trim().toLowerCase()
+  const operators = (process.env.ADMIN_EMAILS ?? '').split(',').map(value => value.trim().toLowerCase())
+  return !!(email && user.email_confirmed_at && operators.includes(email))
+}
+
+export async function getResearchReport(): Promise<{ available: boolean; report: ResearchReport | null; canRun: boolean }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { available: false, report: null }
+  if (!user) return { available: false, report: null, canRun: false }
   const { data, error } = await supabase
     .from('strategy_trials')
     .select('fingerprint, strategy_id, universe, source, combos, verdict, failed_gate, reason, gates, progress, tested_at, updated_at')
     .order('updated_at', { ascending: false })
     .limit(2000)
-  if (error) return { available: false, report: null }
-  return { available: true, report: researchReport((data ?? []) as ReportTrialRow[]) }
+  if (error) return { available: false, report: null, canRun: false }
+  return { available: true, report: researchReport((data ?? []) as ReportTrialRow[]), canRun: isResearchOperator(user) }
 }
 
 export async function runResearchNowAction(): Promise<{ ok: boolean; message: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { ok: false, message: 'not signed in' }
+  if (!isResearchOperator(user)) return { ok: false, message: 'Research runs require operator access.' }
   if ((await getUiMode()) !== 'pro') return { ok: false, message: 'research runs are a pro-mode tool' }
   try {
     const { createAdminClient } = await import('@/lib/supabase/admin')

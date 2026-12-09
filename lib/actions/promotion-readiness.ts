@@ -92,10 +92,10 @@ export async function getPromotionPipeline(): Promise<PromotionPipelineRow[]> {
     // The luck correction charges for every idea tried: strategies with a
     // record plus the research trial log (backtests, sweeps, validations).
     const trialStats = await loadTrialStats(supabase)
-    const strategiesTested = luckFamilySize(
+    const strategiesTested = trialStats ? luckFamilySize(
       Object.keys(STRATEGY_REGISTRY_CONFIG).filter(k => (closedByKey.get(k)?.length ?? 0) > 0).length,
-      trialStats?.trials ?? 0,
-    )
+      trialStats.trials,
+    ) : null
 
     // Brier only for strategies with meaningful trade history
     const brierCandidates = paperKeys

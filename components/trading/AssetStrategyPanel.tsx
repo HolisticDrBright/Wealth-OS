@@ -114,9 +114,13 @@ function PaperToggle({ enabled, onChange, disabled }: { enabled: boolean; onChan
 // ── Run result summary ─────────────────────────────────────────────────────────
 
 function buildRunSummary(r: PaperRunResult): string {
-  const parts: string[] = [`Ran ${r.strategiesRun} strategies · ${r.opportunitiesFound} opportunities`]
+  const parts: string[] = [
+    `Ran ${r.strategiesRun} strategies`,
+    `${r.opportunitiesFound} opportunities`,
+    `${r.decisionsExecute} approved before entry checks`,
+    `${r.positionsOpened} paper positions opened`,
+  ]
 
-  if (r.positionsOpened > 0) parts.push(`${r.positionsOpened} opened`)
   if (r.positionsClosed > 0) parts.push(`${r.positionsClosed} closed`)
 
   const s = r.skipped
@@ -125,22 +129,16 @@ function buildRunSummary(r: PaperRunResult): string {
   if (s.expiredMarket > 0) parts.push(`${s.expiredMarket} expired`)
   if (s.resolvedMarket > 0) parts.push(`${s.resolvedMarket} resolved`)
   if (s.venueBlocked > 0) parts.push(`${s.venueBlocked} venue blocked`)
-  const blocked = s.riskBlocked + s.profileBlocked + s.positionCapBlocked + s.liquidityBlocked
+  const blocked = s.riskBlocked + s.profileBlocked + s.positionCapBlocked + s.liquidityBlocked + (s.exploreCapBlocked ?? 0)
   if (blocked > 0) parts.push(`${blocked} blocked`)
   if (s.noSize > 0) parts.push(`${s.noSize} no size`)
   if (s.strategyImmature > 0) parts.push(`${s.strategyImmature} not ready`)
-
-  if (r.positionsOpened === 0 && r.positionsClosed === 0) {
-    parts.push('· 0 opened')
-  }
 
   return parts.join(' · ')
 }
 
 function plainEnglishSummary(r: PaperRunResult): string {
   const { opportunitiesFound, positionsOpened, positionsClosed, skipped } = r
-
-  if (opportunitiesFound === 0) return 'No actionable signals found this run.'
 
   const lines: string[] = []
 
@@ -150,10 +148,28 @@ function plainEnglishSummary(r: PaperRunResult): string {
   if (positionsClosed > 0) {
     lines.push(`Closed ${positionsClosed} position${positionsClosed > 1 ? 's' : ''}.`)
   }
+  if (opportunitiesFound === 0) return [...lines, 'No actionable signals found this run.'].join(' ')
 
   const reasons: string[] = []
+  const details = r.skippedDetails ?? []
+  const bookBlocks = details.filter(detail => detail.outcome === 'bookCapBlocked')
+  const count = (outcome: string) => details.filter(detail => detail.outcome === outcome).length
+  if (bookBlocks.length) {
+    const limits = [...new Set(bookBlocks.map(detail => detail.reason).filter(Boolean))]
+    reasons.push(`${bookBlocks.length} blocked by strategy-book concentration limits${limits.length ? ` (${limits.join('; ')})` : ''}`)
+  }
+  const ceilingBlocks = count('riskCeilingBlocked')
+  const impactBlocks = count('impactCapBlocked')
+  const dataBlocks = count('dataCheckBlocked')
+  const otherCaps = Math.max(0, skipped.positionCapBlocked - bookBlocks.length - ceilingBlocks - impactBlocks)
+  if (otherCaps) reasons.push(`${otherCaps} blocked by other position limits`)
+  if (skipped.exploreCapBlocked) reasons.push(`${skipped.exploreCapBlocked} outside the Explore budget`)
+  if (dataBlocks) reasons.push(`${dataBlocks} failed price-data checks`)
+  if (ceilingBlocks) reasons.push(`${ceilingBlocks} exceeded the risk ceiling`)
+  if (impactBlocks) reasons.push(`${impactBlocks} exceeded the market-impact limit`)
   if (skipped.alreadyOpen > 0) reasons.push(`${skipped.alreadyOpen} already held`)
-  if (skipped.missingPrice > 0) reasons.push(`${skipped.missingPrice} had no live price`)
+  const missingPrice = Math.max(0, skipped.missingPrice - dataBlocks)
+  if (missingPrice) reasons.push(`${missingPrice} had no live price`)
   if (skipped.expiredMarket + skipped.resolvedMarket > 0) {
     reasons.push(`${skipped.expiredMarket + skipped.resolvedMarket} Polymarket contracts expired or resolved`)
   }
@@ -163,7 +179,7 @@ function plainEnglishSummary(r: PaperRunResult): string {
   if (skipped.noSize > 0) reasons.push(`${skipped.noSize} produced zero size after caps`)
 
   if (reasons.length > 0) {
-    if (positionsOpened === 0 && positionsClosed === 0) {
+    if (positionsOpened === 0) {
       lines.push(`No new positions opened — ${reasons.join(', ')}.`)
     } else {
       lines.push(`Remaining skipped: ${reasons.join(', ')}.`)
@@ -186,6 +202,11 @@ const OUTCOME_LABEL: Record<string, string> = {
   expiredMarket: 'Expired',
   resolvedMarket: 'Resolved',
   strategyImmature: 'Not ready',
+  bookCapBlocked: 'Book concentration limit',
+  exploreCapBlocked: 'Explore budget limit',
+  dataCheckBlocked: 'Price-data check',
+  riskCeilingBlocked: 'Risk ceiling',
+  impactCapBlocked: 'Market-impact limit',
 }
 
 function outcomeColor(outcome: string) {

@@ -21,7 +21,7 @@ export default async function ResearchPage() {
   if ((await getUiMode()) !== 'pro') {
     return <div className="mx-auto max-w-2xl px-4 py-10 text-sm text-text-1">Research gates live in Pro mode.</div>
   }
-  const { available, report } = await getResearchReport()
+  const { available, report, canRun } = await getResearchReport()
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
@@ -75,7 +75,7 @@ export default async function ResearchPage() {
             </ol>
           </section>
 
-          <RunResearchButton />
+          {canRun && <RunResearchButton />}
 
           <section className="space-y-3">
             <h2 className="text-sm font-semibold text-text-0">Ideas</h2>
