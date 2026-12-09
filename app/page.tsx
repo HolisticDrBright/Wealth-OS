@@ -5,7 +5,7 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-background text-white">
       {/* Nav */}
-      <nav className="flex items-center justify-between px-8 py-5 border-b border-line-strong">
+      <nav className="flex items-center justify-between flex-wrap gap-3 px-4 sm:px-8 py-5 border-b border-line-strong">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-cyan">
             <DollarSign className="h-5 w-5 text-bg-0" />
@@ -13,44 +13,43 @@ export default function LandingPage() {
           <span className="text-lg font-bold">Wealth OS</span>
         </div>
         <div className="flex items-center gap-4">
-          <Link href="/login" className="text-sm text-text-1 hover:text-white transition-colors">
+          <Link href="/login" className="text-sm text-text-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-cyan hover:text-white transition-colors">
             Sign In
           </Link>
           <Link
             href="/signup"
-            className="rounded-lg bg-accent-cyan px-4 py-2 text-sm font-medium text-bg-0 hover:brightness-110 transition-colors"
+            className="rounded-lg bg-accent-cyan px-4 py-2 text-sm font-medium text-bg-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-cyan hover:brightness-110 transition-colors"
           >
             Get Started
           </Link>
         </div>
       </nav>
 
-      {/* Hero */}
-      <section className="flex flex-col items-center justify-center px-8 pt-24 pb-16 text-center">
+      <main>
+      <section className="flex flex-col items-center justify-center px-5 pt-12 sm:pt-24 pb-12 text-center">
         <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-accent-cyan/30 bg-accent-cyan/10 px-4 py-1.5 text-xs text-accent-cyan">
           <span className="h-1.5 w-1.5 rounded-full bg-accent-cyan" />
-          Your Financial Command Center
+          Net worth · Spending · Goals
         </div>
-        <h1 className="max-w-3xl text-5xl font-bold leading-tight tracking-tight">
-          Take Control of Your{' '}
+        <h1 className="max-w-3xl text-4xl sm:text-5xl font-bold leading-tight tracking-tight">
+          See where your money{' '}
           <span className="bg-gradient-to-r from-accent-cyan to-accent-violet bg-clip-text text-transparent">
-            Financial Future
+            is going.
           </span>
         </h1>
         <p className="mt-6 max-w-xl text-lg text-text-1">
-          Track your wealth, optimize your investments, manage budgets, plan for goals,
-          and get AI-powered tax strategies — all in one powerful dashboard.
+          Review what you own and owe, compare spending with your budget, and see how close you are to your next goal.
         </p>
-        <div className="mt-10 flex items-center gap-4">
+        <div className="mt-8 flex w-full max-w-sm flex-col sm:flex-row justify-center gap-3">
           <Link
             href="/signup"
-            className="flex items-center gap-2 rounded-xl bg-accent-cyan px-6 py-3 text-sm font-semibold text-bg-0 hover:brightness-110 transition-colors"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-accent-cyan px-6 py-3 text-sm font-semibold text-bg-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-cyan hover:brightness-110 transition-colors"
           >
-            Start for Free <ArrowRight className="h-4 w-4" />
+            Create account <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="/login"
-            className="flex items-center gap-2 rounded-xl border border-white/20 px-6 py-3 text-sm font-semibold text-gray-300 hover:bg-white/5 transition-colors"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 px-6 py-3 text-sm font-semibold text-gray-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-cyan hover:bg-white/5 transition-colors"
           >
             Sign In
           </Link>
@@ -101,8 +100,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-line-strong px-8 py-6 text-center text-xs text-gray-600">
+      </main>
+      <footer className="border-t border-line-strong px-8 py-6 text-center text-xs text-gray-400">
         © 2026 Wealth OS. Built to help you build wealth.
       </footer>
     </div>
