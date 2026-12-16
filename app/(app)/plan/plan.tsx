@@ -1,5 +1,6 @@
 'use client'
 
+import { statement } from '@/lib/wealth/statement'
 import { useState } from 'react'
 import { evaluateSeries, saleScenario, allocate, performance, project, type summarize } from '@/lib/wealth/plan'
 
@@ -26,6 +27,7 @@ export function Plan({report,month}:{report:ReturnType<typeof summarize>,month:s
   const plan=allocate(val('cash'),['bills','buffer','reserve'].map(val),['debt','goals','core'].map(val))
   const future=(extra:number,shock:number)=>ok('start','monthly','years')?project(val('start'),val('monthly')+extra,val('years'),val('rate'),shock):null
   const result=performance(...(['opening','closing','added','removed','index'].map(val) as [number,number,number,number,number]))
+  const evidence=statement(form[key('statement')]??'')
   const series=evaluateSeries(form[key('returns')]??'')
   const sale=(id:string)=>saleScenario(val('sale'),val('basis'),val('cost'),val(id))
   return <>
@@ -83,6 +85,18 @@ export function Plan({report,month}:{report:ReturnType<typeof summarize>,month:s
       </>}
       {tab===3&&<>
         <h2 className="text-xl font-semibold">Check a brokerage statement</h2>
+        <details className="space-y-3">
+          <summary className="cursor-pointer">Review consecutive monthly statements</summary>
+          <p>Use one account, earliest month first. Use balances including cash and net of costs. Paste only these columns, including the header. Never combine simulated and funded accounts.</p>
+          <code className="block break-all text-sm">month,opening,closing,deposits,withdrawals,benchmark_pct</code>
+          <label className="block">Monthly CSV<textarea className={input} maxLength={60000} rows={4} value={form[key('statement')]??''} onChange={e=>put('statement',e.target.value)} /></label>
+          {evidence?<div className="space-y-2" role="status">
+            <p>{evidence.months} consecutive months · user-supplied figures, unverified</p>
+            {line('Starting value',evidence.opening)}{line('Net deposits',evidence.flows)}{line('Gain after transfers',evidence.gains)}{line('Closing value',evidence.closing)}
+            {evidence.drawdown==null?<p>External flows prevent comparison without dated valuations.</p>:<>
+              {line('Difference from compounded benchmark',evidence.excess)}<p>Worst month-end drawdown {evidence.drawdown.toFixed(2)}%</p></>}
+          </div>:<p>Use YYYY-MM and plain numbers. Each opening balance must match the previous close.</p>}
+        </details>
         <p>Use one account and one period. Include cash in both balances and use a comparable total-return benchmark for the same dates.</p>
         <div className={grid}>{field('opening','Opening balance')}{field('closing','Closing balance')}{field('added','External deposits')}{field('removed','External withdrawals')}{field('index','Benchmark return (%)',-100)}</div>
         {line('Gain after removing transfers',result?.gain??null)}{line('Gain above benchmark',result?.excess??null)}

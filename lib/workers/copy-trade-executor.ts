@@ -445,7 +445,7 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
         const orderWrite = await supabase
           .from('orders')
           .update({
-            status: result.status === 'failed' ? 'rejected' : result.status,
+            status: result.status === 'failed' ? 'rejected' : result.status === 'skipped' ? 'cancelled' : result.status,
             broker: selectedBroker.broker,
             broker_order_id: result.broker_order_id ?? null,
             error_message: result.error ?? result.reason ?? null,

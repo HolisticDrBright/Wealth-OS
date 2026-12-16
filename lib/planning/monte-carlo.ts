@@ -111,6 +111,7 @@ export function runPlanningMonteCarlo(input: PlanningInput): PlanningResult {
   for (let p = 0; p < paths; p++) {
     let market = input.marketBucketUsd
     let sleeve = input.sleeveUsd
+    let wealthAtRetire = market + sleeve
     let peak = market + sleeve
     let maxDd = 0
     let failed = false
@@ -133,6 +134,7 @@ export function runPlanningMonteCarlo(input: PlanningInput): PlanningResult {
           contribution = zeroMonth ? 0 : Math.max(0, contribution * shock)
         }
         market += contribution
+        if (m + 1 === monthsToRetire) wealthAtRetire = market + sleeve
       } else {
         // Decumulation: sequence risk is inherent — spend after the month's return
         let spend = monthlySpend
@@ -148,8 +150,7 @@ export function runPlanningMonteCarlo(input: PlanningInput): PlanningResult {
     }
 
     if (!failed) successes++
-    const wealthAtRetire = market + sleeve   // terminal wealth proxy for the ratio
-    fundedRatios[p] = liabilityPv > 0 ? (failed ? 0 : (wealthAtRetire + input.annualRetirementSpendUsd * 0) / liabilityPv) : 1
+    fundedRatios[p] = liabilityPv > 0 ? wealthAtRetire / liabilityPv : 1
     maxDds[p] = maxDd
   }
 

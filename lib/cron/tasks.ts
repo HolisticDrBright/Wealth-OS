@@ -495,14 +495,13 @@ export async function runCronTask(task: string): Promise<CronResult> {
       console.warn('[ops-watchdog] crisis playbook check failed:', err instanceof Error ? err.message : err)
     }
 
-    // Reconciliation: with no live broker linked, paper book is truth-by-
-    // construction; report skipped honestly instead of fabricating a diff.
-    const brokerLinked = !!(process.env.ALPACA_API_KEY || process.env.COINBASE_API_KEY || process.env.OANDA_API_KEY)
+    const {reconcileAlpaca}=await import('@/lib/ops/position-review')
+    const reconciliation=await reconcileAlpaca(supabase)
     return {
       task: 'ops-watchdog',
       deadWorkers: dead,
       playbook,
-      reconciliation: brokerLinked ? 'broker adapters present — wire per-broker snapshots' : 'skipped (paper mode, no broker linked)',
+      reconciliation,
     }
   }
 
@@ -757,6 +756,11 @@ export async function runCronTask(task: string): Promise<CronResult> {
         results.plaidSync = 'skipped (Plaid not configured)'
       }
     } catch (e) { results.plaidSync = e instanceof Error ? e.message : 'error' }
+
+    try {
+      const { data, error } = await supabase.rpc('refresh_wealth_reviews')
+      results.monthlyReviews = error ? 'unavailable' : { created: data }
+    } catch { results.monthlyReviews = 'unavailable' }
 
     // 4. Paper trading (exit stale positions + open new ones for all users)
     try {
