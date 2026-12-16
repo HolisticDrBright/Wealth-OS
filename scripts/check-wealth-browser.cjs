@@ -8,7 +8,8 @@ const db=http.createServer((req,res)=>{
  const path=req.url.split('?')[0]
  res.setHeader('Content-Type','application/json')
  if(path.startsWith('/auth/v1/user'))return res.end(JSON.stringify(user))
- let data=path.endsWith('/user_risk_profile')?[{onboarded_at:new Date().toISOString()}]:path.endsWith('/assets')?[{name:'Test cash',current_value:12500,category:'cash'}]:path.endsWith('/user_ui_prefs')?[{mode:'simple',ui_mode:'simple'}]:[]
+ const history=[3,2,1,0].map((k,i)=>{const d=new Date();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-k);return {date:d.toISOString().slice(0,7),total_assets:[10000,11500,11000,12500][i],total_liabilities:1500,net_worth:[8500,10000,9500,11000][i]}})
+ let data=path.endsWith('/net_worth_history')?history.reverse():path.endsWith('/user_risk_profile')?[{onboarded_at:new Date().toISOString()}]:path.endsWith('/assets')?[{name:'Test cash',current_value:12500,category:'cash'}]:path.endsWith('/user_ui_prefs')?[{mode:'simple',ui_mode:'simple'}]:[]
  res.setHeader('Content-Range',data.length?'0-0/1':'*/0')
  res.end(JSON.stringify(req.headers.accept?.includes('object')?data[0]??null:data))
 })
@@ -54,6 +55,26 @@ try{
   console.log('dashboard',page.url(),(await page.locator('body').innerText()).slice(0,280))
   await page.getByText('Plan your next dollar',{exact:true}).waitFor()
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await page.getByLabel('Snapshot month').waitFor()
+  const health=page.locator('[data-widget="health"]')
+  if(/[1-9]\d* missing inputs/.test(await health.innerText()))assert.doesNotMatch(await health.locator('.wo-ring').innerText(),/%/)
+  await page.getByRole('button',{name:'Liabilities',exact:true}).click()
+  assert.equal(await page.locator('.wo-number').innerText(),'$1,500.00')
+  await page.getByRole('button',{name:'Net worth',exact:true}).click()
+  await page.getByLabel('Snapshot month').press('ArrowLeft')
+  assert.equal(await page.locator('.wo-number').innerText(),'$9,500.00')
+  await page.getByLabel('Customize dashboard').click()
+  await page.getByLabel('Balance history').uncheck()
+  assert.equal(await page.locator('.wo-history').isVisible(),false)
+  await page.getByLabel('Balance history').check()
+  await page.getByLabel('Customize dashboard').click()
+  await page.getByLabel('Conceal page').click()
+  assert.equal(await page.locator('.wo-history').isVisible(),false)
+  await page.getByLabel('Reveal page').click()
+  await page.getByLabel('Light theme').click()
+  await page.locator('.daylight').waitFor()
+  await page.getByLabel('Dark theme').click()
+  assert.ok(await page.locator('.wealth-frame').evaluate(e=>e.scrollWidth<=e.clientWidth))
   console.log('Dashboard PASS',width)
  }
 } catch(e){console.error(e.message);process.exitCode=1}finally{await browser?.close();db.closeAllConnections();db.close()}

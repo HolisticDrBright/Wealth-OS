@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import {Overview} from '@/components/wealth/Overview'
 export const dynamic = 'force-dynamic'
 
 import { DecisionReview } from '@/components/wealth/DecisionReview'
@@ -33,7 +33,7 @@ export default async function DashboardPage() {
   if ((await getUiMode()) === 'simple') {
     return (
       <div>
-        <Topbar title="Home" subtitle="Your money, in plain English" />
+        <Overview />
         <SimpleDashboard />
       </div>
     )
@@ -52,7 +52,7 @@ export default async function DashboardPage() {
         subtitle="What to do with capital today — and why"
         badge={<Badge variant={badge.variant}>{badge.label}</Badge>}
       />
-      <Link className="block px-6 py-3 text-teal-200" href="/plan">Cash plan and monthly review</Link>
+      <Overview loaded={brief} />
       <DashboardClient data={data}>
         {brief && <BriefPanel brief={brief} />}
         <DecisionReview />

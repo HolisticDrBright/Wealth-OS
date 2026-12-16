@@ -38,7 +38,7 @@ function ValueChart({ series }: { series: Array<{ date: string; valueUsd: number
   return (
     <svg
       role="img"
-      aria-label={`Your total value has ${direction} from ${usd(vals[0])} to ${usd(vals[vals.length - 1])} over this period`}
+      aria-label={`Your simulated value has ${direction} from ${usd(vals[0])} to ${usd(vals[vals.length - 1])} over this period`}
       viewBox={`0 0 ${w} ${h}`}
       className="mt-2 h-16 w-full"
       preserveAspectRatio="none"
@@ -63,8 +63,7 @@ export async function SimpleDashboard() {
   const { goal } = data
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 p-5 md:p-6">
-      <Link href="/plan" className="block rounded-2xl border border-teal-300/30 bg-teal-300/5 p-5"><strong className="text-teal-200">Plan your next dollar</strong><p className="mt-1 text-sm">Check reserves, compare investment outcomes and review your month.</p></Link>
+    <div className="mx-auto max-w-6xl space-y-5 p-5 md:p-6">
       {data.tradingHalted && (
         <section className="rounded-2xl border border-orange-500/40 bg-orange-950/20 p-4 text-[13px] text-orange-200">
           Trading is paused. Nothing new will be bought or sold until you turn it back on from the strip above.
@@ -83,7 +82,7 @@ export async function SimpleDashboard() {
             <Arrow n={data.todayChangeUsd} /> {usd(data.todayChangeUsd)} realized today (UTC)
           </span>
           <span className="text-text-1">
-            <Arrow n={data.sinceStartChangeUsd} /> {usd(data.sinceStartChangeUsd)} since you started
+            <Arrow n={data.sinceStartChangeUsd} /> {usd(data.sinceStartChangeUsd)} simulated change since starting
           </span>
         </div>
         <ValueChart series={data.valueSeries} />
@@ -162,8 +161,7 @@ export async function SimpleDashboard() {
       {/* Roadmap #1: where the next saved dollar should go */}
       {data.nextDollar && <NextDollarCard view={data.nextDollar} />}
 
-      {/* c. What happened this week */}
-      <section className="rounded-2xl border border-line-strong bg-white/[0.03] p-5">
+      <section data-widget="weekly" className="rounded-2xl border border-line-strong bg-white/[0.03] p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-white">What happened this week</h2>
           <Link href="/paper-trading" className="py-2 text-[13px] text-[var(--color-accent-cyan,#3cc8e6)]">See all</Link>

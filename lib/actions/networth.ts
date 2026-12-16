@@ -10,16 +10,16 @@ export async function getNetWorthHistory() {
 
   const { data, error } = await supabase
     .from('net_worth_history')
-    .select('*')
+    .select('date,total_assets,total_liabilities,net_worth')
     .eq('user_id', user.id)
-    .order('date', { ascending: true })
+    .order('date', { ascending: false })
     .limit(24)
 
   if (error) {
     console.error('getNetWorthHistory error:', error)
-    return []
+    return null
   }
-  return data
+  return data.reverse()
 }
 
 export async function snapshotNetWorth(totalAssets: number, totalLiabilities: number) {
@@ -27,6 +27,7 @@ export async function snapshotNetWorth(totalAssets: number, totalLiabilities: nu
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
+  if (![totalAssets,totalLiabilities].every(v=>Number.isFinite(v)&&v>=0&&v<=1e12)) return {error:"Invalid balances"}
   const month = new Date().toISOString().slice(0, 7) // YYYY-MM
 
   const { error } = await supabase.from('net_worth_history').upsert(

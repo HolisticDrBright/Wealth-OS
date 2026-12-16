@@ -1,3 +1,5 @@
+import '../wealth.css'
+import {WealthFrame} from '@/components/wealth/WealthFrame'
 import { Sidebar, MobileNav } from '@/components/layout/sidebar'
 import { RiskStrip } from '@/components/layout/risk-strip'
 import { ScanHealthBanner } from '@/components/layout/scan-health-banner'
@@ -17,9 +19,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <RiskStrip uiMode={uiMode} />
           {/* Phase 6: stale-scan banner (market hours only) */}
           <ScanHealthBanner uiMode={uiMode} />
-          <div className="flex-1 overflow-y-auto">
+          <WealthFrame>
             {children}
-          </div>
+          </WealthFrame>
         </DensityProvider>
       </main>
     </div>

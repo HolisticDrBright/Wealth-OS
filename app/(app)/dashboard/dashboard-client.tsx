@@ -51,6 +51,7 @@ export function DashboardClient({ data, children }: { data: CommandCenterData; c
       </div>
 
       {/* 4.5 — Last paper run breakdown + run history trend */}
+      <div data-widget="research" className="space-y-4">
       <PaperRunPanel lastRun={data.paper.lastRun} />
       <RunHistoryStrip runs={data.paper.runHistory} />
 
@@ -61,6 +62,7 @@ export function DashboardClient({ data, children }: { data: CommandCenterData; c
       </div>
 
       {/* 5 — Shadow portfolio: "were your gates right?" */}
+      </div>
       <ShadowPortfolioPanel data={data.shadow} />
 
       <AllocationPanel profileKey={data.allocationProfileKey ?? null} />

@@ -30,6 +30,17 @@ export function Plan({report,month}:{report:ReturnType<typeof summarize>,month:s
   const evidence=statement(form[key('statement')]??'')
   const series=evaluateSeries(form[key('returns')]??'')
   const sale=(id:string)=>saleScenario(val('sale'),val('basis'),val('cost'),val(id))
+  const compare=(a:number|null,b:number|null,label:string)=>{
+    if(a===null||b===null||!Number.isFinite(a)||!Number.isFinite(b))return null
+    const max=Math.max(a,b,1)
+    return <div className="space-y-2 rounded-xl border border-line-strong p-4">
+      <p>{label}</p>
+      {[a,b].map((v,i)=><div key={i} className="flex items-center gap-3 text-sm">
+        <span>{i?'B':'A'}</span><div className="flex-1 rounded bg-fill"><div className={i?'h-2 rounded bg-teal-500':'h-2 rounded bg-sky-500'} style={{width:100*v/max+'%'}}/></div><span>{money(v)}</span>
+      </div>)}
+      <p>Difference (B minus A) {money(b-a)}</p>
+    </div>
+  }
   return <>
     <header className="space-y-2"><p className="text-xs uppercase tracking-widest text-teal-300">Monthly review · {month}</p>
       <h1 className="text-3xl font-semibold">Your money plan</h1>
@@ -72,6 +83,7 @@ export function Plan({report,month}:{report:ReturnType<typeof summarize>,month:s
         <details className="space-y-3"><summary className="cursor-pointer">Compare two taxable sale scenarios</summary>
           <p>Hold the price fixed to isolate the effect of two assumed combined tax rates. Use verified lot basis. No credit for losses, exemptions or offsets.</p>
           <div className={grid}>{field('sale','Gross proceeds')}{field('basis','Adjusted basis')}{field('cost','Selling fees')}{field('rateA','Rate A (%)',0,100)}{field('rateB','Rate B (%)',0,100)}</div>
+          {compare(sale('rateA')?.tax??null,sale('rateB')?.tax??null,'Estimated tax by scenario')}
           {line('Gain or loss',sale('rateA')?.gain??null)}
           {['A','B'].map(id=><div key={id}>{line('Estimated tax '+id,sale('rate'+id)?.tax??null)}{line('After-tax proceeds '+id,sale('rate'+id)?.net??null)}</div>)}
           <p>Price changes and wash-sale rules may change the result. Review with your CPA.</p>
@@ -80,6 +92,7 @@ export function Plan({report,month}:{report:ReturnType<typeof summarize>,month:s
       {tab===2&&<>
         <h2 className="text-xl font-semibold">Compare long-term outcomes</h2>
         <div className={grid}>{field('start','Starting investments')}{field('monthly','Monthly contributions')}{field('years','Whole years',1,60)}{field('rate','Annual return assumption (%)',-99.99,100)}{field('extra','Extra per month')}{field('shock','Immediate decline (%)',0,100)}</div>
+        {compare(future(0,0),ok('extra')?future(val('extra'),0):null,'Projected wealth · A base case · B extra contributions')}
         {line('Base case',future(0,0))}{line('With extra contributions',ok('extra')?future(val('extra'),0):null)}{line('After immediate decline, base contributions',future(0,val('shock')))}
         <p className="text-sm">Illustrative nominal balances using constant returns and month-end deposits. Excludes taxes, fees and inflation. No probability is implied.</p>
       </>}
