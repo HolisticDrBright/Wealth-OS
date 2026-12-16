@@ -5,6 +5,9 @@
    Mirror every token that is also in @theme below.
    ─────────────────────────────────────────────────────────────────────────── */
 :root {
+  --font-inter: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-jetbrains-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
+  --font-source-serif: 'Source Serif 4', Georgia, serif;
   --background: #07080c;
   --foreground: #f1f5f9;
 

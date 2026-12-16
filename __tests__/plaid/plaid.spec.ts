@@ -291,15 +291,15 @@ describe('sync lifecycle', () => {
     expect(db.tables.plaid_items[0].status).toBe('login_required')
     expect(db.tables.connected_account_profiles[0].data_quality).toBe('error')
   })
-  it('an account that disappears from the link loses its mirrors', async () => {
+  it('retains missing accounts and reports an incomplete snapshot', async () => {
     const { syncItem } = await linked()
     mockPlaid({ '/accounts/get': { accounts: ACCOUNTS }, '/liabilities/get': { liabilities: {} } })
     await syncItem(fakeAdmin(), 'u1', 'item-1')
     expect(db.tables.debt_accounts.some(d => d.plaid_account_id === 'cc')).toBe(true)
     mockPlaid({ '/accounts/get': { accounts: ACCOUNTS.filter(a => a.account_id !== 'cc') }, '/liabilities/get': { liabilities: {} } })
-    await syncItem(fakeAdmin(), 'u1', 'item-1')
-    expect(db.tables.debt_accounts.some(d => d.plaid_account_id === 'cc')).toBe(false)
-    expect(db.tables.connected_account_profiles.some(d => d.plaid_account_id === 'cc')).toBe(false)
+    expect(await syncItem(fakeAdmin(), 'u1', 'item-1')).toMatchObject({ok:false,status:'error'})
+    expect(db.tables.debt_accounts.some(d => d.plaid_account_id === 'cc')).toBe(true)
+    expect(db.tables.connected_account_profiles.some(d => d.plaid_account_id === 'cc')).toBe(true)
   })
   it('re-sync updates rows in place (no duplicates)', async () => {
     const { syncItem } = await linked()

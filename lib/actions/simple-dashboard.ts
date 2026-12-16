@@ -43,6 +43,7 @@ export interface SimpleGoalView {
 }
 
 export interface SimpleDashboardData {
+  paperValueUsd: number
   totalValueUsd: number
   todayChangeUsd: number
   sinceStartChangeUsd: number
@@ -122,6 +123,7 @@ export async function getSimpleDashboard(): Promise<SimpleDashboardData | null> 
         .eq('user_id', user.id).gte('created_at', weekAgo),
     ])
 
+  if (assetsRes.error || !assetsRes.data || assetsRes.data.some(a => !Number.isFinite(a.current_value))) return null
   const baseAssetsUsd = ((assetsRes.data ?? []) as Array<{ current_value: number | null }>)
     .reduce((s, r) => s + (r.current_value ?? 0), 0)
 
@@ -132,7 +134,8 @@ export async function getSimpleDashboard(): Promise<SimpleDashboardData | null> 
   const ladderPnlUsd = ladder?.ladderPnlUsd ?? 0
   const depositsUsd = ladder?.depositsUsd ?? 0
   const sinceStartChangeUsd = (curve?.totalPnlUsd ?? 0) + ladderPnlUsd
-  const totalValueUsd = baseAssetsUsd + depositsUsd + sinceStartChangeUsd
+  const totalValueUsd = baseAssetsUsd
+  const paperValueUsd = depositsUsd + sinceStartChangeUsd
   const todayChangeUsd = ((closesRes.data ?? []) as Array<{ closed_at: string | null; realized_pnl_usd: number | null }>)
     .filter(r => (r.closed_at ?? '').slice(0, 10) === todayUtc)
     .reduce((s, r) => s + (r.realized_pnl_usd ?? 0), 0)
@@ -141,7 +144,7 @@ export async function getSimpleDashboard(): Promise<SimpleDashboardData | null> 
   // funds' gains land in today's point (their daily history isn't stored).
   const valueSeries = (curve?.points ?? []).map(p => ({
     date: p.date,
-    valueUsd: Math.round(baseAssetsUsd + depositsUsd + p.realUsd),
+    valueUsd: Math.round(depositsUsd + p.realUsd),
   }))
   if (valueSeries.length > 0 && ladderPnlUsd !== 0) {
     valueSeries[valueSeries.length - 1] = {
@@ -214,6 +217,7 @@ export async function getSimpleDashboard(): Promise<SimpleDashboardData | null> 
 
   return {
     nextDollar,
+    paperValueUsd: Math.round(paperValueUsd),
     totalValueUsd: Math.round(totalValueUsd),
     todayChangeUsd: Math.round(todayChangeUsd * 100) / 100,
     sinceStartChangeUsd: Math.round(sinceStartChangeUsd * 100) / 100,

@@ -14,7 +14,6 @@ import {
   Lightbulb,
   CheckCircle2,
   AlertCircle,
-  Info,
   DollarSign,
   ChevronDown,
   ChevronUp,
@@ -274,19 +273,6 @@ export default function TaxClient({ assets, transactions, goals }: Props) {
           )}
         </CardContent>
       </Card>
-
-      {/* Deadlines Banner */}
-      <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 flex items-start gap-3">
-        <Info className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
-        <div>
-          <p className="text-sm font-semibold text-amber-400">2026 Tax Deadlines</p>
-          <p className="text-xs text-text-1 mt-1">
-            Q1 estimated taxes due <strong className="text-white">April 15, 2026</strong> &bull;{' '}
-            IRA contribution deadline (2025): <strong className="text-white">April 15, 2026</strong> &bull;{' '}
-            HSA contribution deadline: <strong className="text-white">April 15, 2026</strong>
-          </p>
-        </div>
-      </div>
 
       {/* Disclaimer */}
       <div className="rounded-xl border border-line-strong bg-white/5 p-4 flex items-start gap-3">

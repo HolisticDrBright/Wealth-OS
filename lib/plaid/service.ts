@@ -131,6 +131,10 @@ export async function syncItem(admin: SupabaseClient, userId: string, itemId: st
     return fail('error', err instanceof PlaidError ? (err.displayMessage ?? err.message) : 'sync failed')
   }
 
+  if (!Array.isArray(accounts) || accounts.length===0 || new Set(accounts.map(a=>a.account_id)).size!==accounts.length ||
+      accounts.some(a=>!a.account_id || !a.balances || (a.balances.current!=null && !Number.isFinite(a.balances.current)))) {
+    return fail('error','Incomplete account snapshot. Prior balances retained.')
+  }
   // APRs: best effort — many banks or links don't support Liabilities.
   let aprs = new Map<string, number>()
   if (item.link_kind === 'bank' && accounts.some(a => a.type === 'credit' || a.type === 'loan')) {
@@ -141,28 +145,40 @@ export async function syncItem(admin: SupabaseClient, userId: string, itemId: st
   }
 
   const institutionName = item.institution_name ?? 'Linked institution'
-  const kept: string[] = []
+  const kept = accounts.map(a=>a.account_id)
   let skipped = 0
   for (const a of accounts) {
     if (!usable(a)) { skipped++; continue }
     const rows = mirrorRows({ userId, itemId, institutionName, account: a, aprPct: aprs.get(a.account_id) ?? null, now })
     const { error } = await admin.from('connected_account_profiles').upsert(rows.profile, { onConflict: 'plaid_account_id' })
     if (error) return fail('error', `could not save ${a.name}: ${error.message}`)
-    if (rows.asset) await admin.from('assets').upsert(rows.asset, { onConflict: 'plaid_account_id' })
-    if (rows.debt) await admin.from('debt_accounts').upsert(rows.debt, { onConflict: 'plaid_account_id' })
-    kept.push(a.account_id)
+    const table=rows.asset?'assets':'debt_accounts'
+    const amount=rows.asset?'current_value':'balance_usd'
+    const mirror=rows.asset??rows.debt
+    if(!mirror)return fail('error','Unsupported account mapping')
+    const result=await admin.from(table).upsert(mirror,{onConflict:'plaid_account_id'})
+    if(result.error)return fail('error','Unable to save account balance.')
+    const {data:written,error:writeError}=await admin.from(table).select(amount)
+      .eq('user_id',userId).eq('plaid_account_id',a.account_id).maybeSingle()
+    const saved=(written as unknown as Record<string,unknown>|null)?.[amount]
+    if(writeError||saved==null||!Number.isFinite(Number(saved))||Math.round(Number(saved)*100)!==Math.round(Number(mirror[amount])*100))
+      return fail('error','Account balance did not reconcile. Review before using this balance.')
+    const opposite=await admin.from(rows.asset?'debt_accounts':'assets').delete().eq('user_id',userId).eq('plaid_account_id',a.account_id)
+    if(opposite.error)return fail('error','Could not clear superseded balance')
   }
 
-  // Accounts that disappeared from the link (closed, unshared) → remove their mirrors.
-  const { data: existing } = await admin.from('connected_account_profiles')
+  // Missing accounts can reflect an incomplete feed. Keep last balances until disconnect.
+  const { data: existing, error: lookupError } = await admin.from('connected_account_profiles')
     .select('plaid_account_id').eq('plaid_item_id', itemId).eq('user_id', userId)
+  if(lookupError||!existing||skipped)return fail('error','Incomplete account coverage. Last known balances retained.')
   const gone = ((existing ?? []) as Array<{ plaid_account_id: string | null }>)
     .map(r => r.plaid_account_id).filter((id): id is string => !!id && !kept.includes(id))
-  if (gone.length) await deleteMirrors(admin, userId, gone)
+  if (gone.length) return fail('error','Linked accounts changed. Confirm missing accounts before removing their balances.')
 
-  await admin.from('plaid_items').update({
+  const savedItem = await admin.from('plaid_items').update({
     status: 'active', last_error: null, last_synced_at: now.toISOString(), updated_at: now.toISOString(),
   }).eq('item_id', itemId).eq('user_id', userId)
+  if(savedItem.error)return fail('error','Could not confirm sync status')
   return { ok: true, accounts: kept.length, skipped, status: 'active' }
 }
 
@@ -190,7 +206,8 @@ export async function removeItem(admin: SupabaseClient, userId: string, itemId: 
 
 /** Daily refresh of every active link (cron, service role). */
 export async function syncAllItems(admin: SupabaseClient): Promise<{ items: number; ok: number; failed: number }> {
-  const { data } = await admin.from('plaid_items').select('user_id, item_id').eq('status', 'active')
+  const { data,error } = await admin.from('plaid_items').select('user_id, item_id').in('status', ['active','error'])
+  if(error||!data)throw new Error('Linked accounts unavailable')
   const items = (data ?? []) as Array<{ user_id: string; item_id: string }>
   let ok = 0
   for (const it of items) {

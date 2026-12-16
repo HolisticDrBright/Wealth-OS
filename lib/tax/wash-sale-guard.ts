@@ -37,6 +37,7 @@ interface BlocklistRow {
 
 export interface BlocklistCheckResult {
   blocked: boolean
+  unknown?: boolean
   blockedUntil?: string
   reason?: string
 }
@@ -52,7 +53,7 @@ export async function checkWashSaleBlocklist(
 ): Promise<BlocklistCheckResult> {
   try {
     const nowIso = new Date().toISOString()
-    const { data } = (await supabase
+    const { data, error } = (await supabase
       .from('wash_sale_blocklist')
       .select('symbol, blocked_until, loss_amount_usd')
       .eq('user_id', userId)
@@ -60,7 +61,8 @@ export async function checkWashSaleBlocklist(
       .eq('status', 'active')
       .gte('blocked_until', nowIso)
       .order('blocked_until', { ascending: false })
-      .limit(1)) as { data: BlocklistRow[] | null }
+      .limit(1)) as { data: BlocklistRow[] | null; error?: unknown }
+    if (error || !Array.isArray(data)) throw new Error("Incomplete wash-sale check")
 
     const row = data?.[0]
     if (!row) return { blocked: false }
@@ -71,9 +73,7 @@ export async function checkWashSaleBlocklist(
       reason: `${symbol.toUpperCase()} was sold at a loss ($${Math.abs(row.loss_amount_usd).toLocaleString()}) — repurchasing before ${new Date(row.blocked_until).toLocaleDateString()} would trigger a wash sale and disallow the loss`,
     }
   } catch {
-    // Fail open on infrastructure errors — this guard informs suggestions,
-    // it must never crash the rebalance flow.
-    return { blocked: false }
+    return { blocked: true, unknown: true, reason: 'History unavailable. Pause purchases until wash-sale records are verified.' }
   }
 }
 

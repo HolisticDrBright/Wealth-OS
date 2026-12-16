@@ -495,14 +495,13 @@ export async function runCronTask(task: string): Promise<CronResult> {
       console.warn('[ops-watchdog] crisis playbook check failed:', err instanceof Error ? err.message : err)
     }
 
-    // Reconciliation: with no live broker linked, paper book is truth-by-
-    // construction; report skipped honestly instead of fabricating a diff.
-    const brokerLinked = !!(process.env.ALPACA_API_KEY || process.env.COINBASE_API_KEY || process.env.OANDA_API_KEY)
+    const {reconcileAlpaca}=await import('@/lib/ops/position-review')
+    const reconciliation=await reconcileAlpaca(supabase)
     return {
       task: 'ops-watchdog',
       deadWorkers: dead,
       playbook,
-      reconciliation: brokerLinked ? 'broker adapters present — wire per-broker snapshots' : 'skipped (paper mode, no broker linked)',
+      reconciliation,
     }
   }
 
@@ -570,13 +569,20 @@ export async function runCronTask(task: string): Promise<CronResult> {
     let actionsTotal = 0
 
     for (const uid of userIds) {
-      const [{ data: open }, { data: assets }, { data: flags }, { data: profile }, { data: floors }] = await Promise.all([
+      const inputs = await Promise.all([
         supabase.from('paper_positions').select('asset_class, notional_usd').not('strategy_key', 'in', LADDER_KEYS_FILTER).eq('user_id', uid).eq('status', 'open'),
         supabase.from('assets').select('current_value').eq('user_id', uid),
         supabase.from('system_flags').select('user_id, enabled').eq('key', 'trading_halted'),
         supabase.from('financial_profile').select('monthly_essential_expenses_usd, liquid_cash_usd, income_stability').eq('user_id', uid).maybeSingle(),
         supabase.from('sleeve_floors').select('sleeve_key, floor_usd, hwm_usd, peak_cushion_usd').eq('user_id', uid),
       ])
+      const [{ data: open }, { data: assets }, { data: flags }, { data: profile }, { data: floors }] = inputs
+      if (inputs.some(input => input.error || input.data == null) || !profile ||
+          profile.liquid_cash_usd == null || profile.monthly_essential_expenses_usd == null ||
+          !profile.income_stability) {
+        console.warn('[sweep] skipped incomplete risk inputs')
+        continue
+      }
       const floorBySleeve = new Map((floors ?? []).map(f => [f.sleeve_key as string, f]))
       const investable = (assets ?? []).reduce((s, r) => s + ((r.current_value as number) ?? 0), 0)
       if (investable <= 0) continue
@@ -750,6 +756,11 @@ export async function runCronTask(task: string): Promise<CronResult> {
         results.plaidSync = 'skipped (Plaid not configured)'
       }
     } catch (e) { results.plaidSync = e instanceof Error ? e.message : 'error' }
+
+    try {
+      const { data, error } = await supabase.rpc('refresh_wealth_reviews')
+      results.monthlyReviews = error ? 'unavailable' : { created: data }
+    } catch { results.monthlyReviews = 'unavailable' }
 
     // 4. Paper trading (exit stale positions + open new ones for all users)
     try {

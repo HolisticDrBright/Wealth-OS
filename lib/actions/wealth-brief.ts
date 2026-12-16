@@ -42,7 +42,7 @@ export async function getWealthBrief(): Promise<WealthBrief> {
   const reviewReady = validation.scorecards.filter(s =>
     s.validationStatus === 'review_ready' || s.validationStatus === 'promotion_ready').length
 
-  return composeBrief({
+  const brief=composeBrief({
     checkupItems: checkup.items.map(i => ({ id: i.id, title: i.title, status: i.status, summary: i.summary })),
     bestNext: checkup.nextDollar.bestNext
       ? { title: checkup.nextDollar.bestNext.title, reason: checkup.nextDollar.bestNext.reason }
@@ -70,4 +70,5 @@ export async function getWealthBrief(): Promise<WealthBrief> {
       dataIssues: research.report.recentDataIssues,
     } : null,
   })
+  return {...brief,checks:checkup.items.map(({title,status})=>({title,status}))}
 }

@@ -76,12 +76,13 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
     const allowedClasses: string[] = follow.copy_asset_classes ?? ['stock', 'crypto', 'forex', 'polymarket']
 
     // Load user's autopilot rules
-    const { data: rulesRows } = await supabase
+    const { data: rulesRows, error: rulesError } = await supabase
       .from('autopilot_rules')
       .select('*')
       .eq('user_id', userId)
       .eq('is_active', true)
       .order('priority', { ascending: true })
+    if (rulesError || !rulesRows) { errors.push('Copy rules unavailable'); continue }
     const rules: AutopilotRule[] = rulesRows ?? []
 
     // Get recent trades not yet copied by this user
@@ -95,7 +96,7 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
     if (!recentTrades?.length) continue
 
     // Get already-copied trade IDs for this user
-    const { data: alreadyCopied } = await supabase
+    const { data: alreadyCopied, error: copiedError } = await supabase
       .from('user_copied_positions')
       .select('trader_trade_id')
       .eq('user_id', userId)
@@ -105,27 +106,36 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
     const copiedIds = new Set((alreadyCopied ?? []).map(p => p.trader_trade_id))
 
     // Check daily spend
-    const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0)
-    const { data: todayPositions } = await supabase
+    const startOfDay = new Date(); startOfDay.setUTCHours(0, 0, 0, 0)
+    const { data: todayPositions, error: spendError, count: spendCount } = await supabase
       .from('user_copied_positions')
-      .select('notional_value')
+      .select('notional_value', { count: 'exact' })
       .eq('user_id', userId)
       .gte('opened_at', startOfDay.toISOString())
 
-    const todaySpend = (todayPositions ?? []).reduce((s, p) => s + (p.notional_value ?? 0), 0)
+    if (copiedError || spendError || (maxDaily != null && (!Number.isFinite(maxDaily) || maxDaily < 0)) || !alreadyCopied || !todayPositions || (spendCount !== undefined && spendCount !== todayPositions.length) || todayPositions.some(p =>
+      p.notional_value == null || !Number.isFinite(Number(p.notional_value)) || Number(p.notional_value) < 0)) {
+      errors.push('Copy history unavailable or invalid')
+      continue
+    }
+    let todaySpend = todayPositions.reduce((sum, p) => sum + Number(p.notional_value), 0)
 
     for (const trade of recentTrades) {
       if (copiedIds.has(trade.id)) continue
       if (!allowedClasses.includes(trade.asset_class)) continue
 
+      if (!Number.isFinite(trade.notional_value) || Number(trade.notional_value) <= 0 || !Number.isFinite(maxPct) || maxPct <= 0 || maxPct > 25) {
+        errors.push('Invalid copy size or allocation limit')
+        continue
+      }
       // Compute copy size
       const copyNotional = Math.min(
-        (trade.notional_value ?? 1000) * (maxPct / 100),
-        maxDaily ? Math.max(0, maxDaily - todaySpend) : Infinity,
+        Number(trade.notional_value) * (maxPct / 100),
+        maxDaily != null ? Math.max(0, maxDaily - todaySpend) : Infinity,
         50000
       )
 
-      if (copyNotional < 1) continue
+      if (!Number.isFinite(copyNotional) || copyNotional < 1) continue
 
       // ── Evaluate autopilot rules (first-match wins) ──────────────────────
       const { data: traderRow } = await supabase
@@ -170,9 +180,13 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
 
       if (process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY !== 'your-anthropic-api-key-here') {
         try {
-          const { data: userAssets } = await supabase
+          const { data: userAssets, error: assetError } = await supabase
             .from('assets').select('*').eq('user_id', userId)
 
+          if (assetError || !userAssets?.length || userAssets.some(a => !Number.isFinite(a.current_value))) {
+            errors.push(trade.symbol + ': portfolio unavailable for committee review')
+            continue
+          }
           const tradeContext: TradeContext = {
             trade: {
               id: trade.id,
@@ -221,13 +235,15 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
           // Mark trade as scored
           await supabase.from('trader_trades').update({ cio_scored: true }).eq('id', trade.id)
         } catch (cioErr) {
-          console.warn('[CIO] analysis failed, proceeding with original size:', cioErr)
+          console.warn('[CIO] analysis failed, copy suspended:', cioErr)
+          errors.push(trade.symbol + ': committee review unavailable')
+          continue
         }
       }
 
       // Data check (paper review): no new copy on stale or bad prices.
       {
-        const health = await getDataHealth(trade.symbol, trade.asset_class).catch(() => ({ ok: true, reason: null }))
+        const health = await getDataHealth(trade.symbol, trade.asset_class).catch(() => ({ ok: false, reason: 'market data check unavailable' }))
         if (!health.ok) {
           errors.push(`${trade.symbol}: blocked — ${health.reason}`)
           continue
@@ -257,7 +273,12 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
       // Size-dependent cost (paper review): shrink a copy whose expected
       // market impact would exceed IMPACT_MAX_BPS (thin markets only).
       {
-        const impact = capToImpact(approvedNotional, await fetchDailySeries(trade.symbol, trade.asset_class).catch(() => []))
+        const bars = await fetchDailySeries(trade.symbol, trade.asset_class).catch(() => [])
+        if (process.env.LIVE_TRADING_ENABLED === 'true' && !bars.some(bar => bar.date && Number.isFinite(bar.close) && bar.close > 0)) {
+          errors.push(trade.symbol + ': price history unavailable')
+          continue
+        }
+        const impact = capToImpact(approvedNotional, bars)
         if (impact.capped) {
           if (impact.notionalUsd < 1) {
             errors.push(`${trade.symbol}: blocked — impact_cap: trades too thinly for even $1 without moving its price`)
@@ -267,60 +288,36 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
         }
       }
 
-      // Create position record
-      const { data: pos, error: posErr } = await supabase
-        .from('user_copied_positions')
-        .insert({
-          user_id: userId,
-          trader_id: traderId,
-          trader_trade_id: trade.id,
-          symbol: trade.symbol,
-          asset_class: trade.asset_class,
-          action: trade.action,
-          notional_value: approvedNotional,
-          status: 'pending',
-          cio_decision_id: cioDecisionId ?? null,
-        })
-        .select()
-        .single()
-
-      if (posErr || !pos) { errors.push(posErr?.message ?? 'insert failed'); continue }
-
-      // Create order record
-      const { data: orderRow } = await supabase
-        .from('orders')
-        .insert({
-          user_id: userId,
-          symbol: trade.symbol,
-          asset_class: trade.asset_class,
-          side: trade.action === 'buy' || trade.action === 'cover' ? 'buy' : 'sell',
-          order_type: 'market',
-          notional_usd: approvedNotional,
-          time_in_force: 'day',
-          status: 'pending',
-          source: 'copy_trade',
-          source_ref_id: pos.id,
-          submitted_at: new Date().toISOString(),
-        })
-        .select()
-        .single()
+      if (!Number.isFinite(approvedNotional) || approvedNotional < 1 ||
+          (maxDaily != null && todaySpend + approvedNotional > maxDaily)) {
+        errors.push(trade.symbol + ': invalid size or daily cap exceeded')
+        continue
+      }
 
       // ── Route to broker via jurisdiction-aware selectBroker ─────────────────
-      // Read user's jurisdiction from settings (default: 'us' for now)
+      // Read user's jurisdiction from settings
       const { data: userSettingsRow } = await supabase
         .from('user_settings')
         .select('jurisdiction')
-        .eq('id', userId)
+        .eq('user_id', userId)
         .single()
-      const jurisdiction: Jurisdiction = (userSettingsRow?.jurisdiction as Jurisdiction | undefined) ?? 'us'
+      if (!['us','eu','uk','sg','au','other'].includes(userSettingsRow?.jurisdiction ?? '')) {
+        errors.push(trade.symbol + ': jurisdiction unavailable')
+        continue
+      }
+      const jurisdiction = userSettingsRow!.jurisdiction as Jurisdiction
 
       // Read per-strategy broker override if any
-      const { data: stratOverride } = await supabase
+      const { data: stratOverride, error: overrideError } = await supabase
         .from('user_strategy_broker_overrides')
         .select('broker')
         .eq('user_id', userId)
         .eq('strategy_key', inferStrategyKey(trade.asset_class))
-        .single()
+        .maybeSingle()
+      if (overrideError) {
+        errors.push(trade.symbol + ': broker preference unavailable')
+        continue
+      }
 
       const selectedBroker = selectBroker({
         assetClass: normaliseAssetClass(trade.asset_class),
@@ -344,9 +341,6 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
       })
       if (!guard.ok) {
         errors.push(`${trade.symbol}: blocked — ${guard.reason}`)
-        await supabase.from('user_copied_positions')
-          .update({ status: 'failed', error_message: `blocked: ${guard.reason}` })
-          .eq('id', pos.id)
         continue
       }
 
@@ -360,13 +354,63 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
           strategyKey: 'copy_trade', symbol: trade.symbol,
           reason: exploreGate.reason ?? 'explore_cap', route: 'copy-trade-executor',
         })
-        await supabase.from('user_copied_positions')
-          .update({ status: 'failed', error_message: `blocked: ${exploreGate.reason}` })
-          .eq('id', pos.id)
+        continue
+      }
+
+      if (process.env.LIVE_TRADING_ENABLED === 'true' && (!process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY === 'your-anthropic-api-key-here')) {
+        errors.push(trade.symbol + ': committee review not configured')
+        continue
+      }
+
+      // Create position record
+      const { data: pos, error: posErr } = await supabase
+        .from('user_copied_positions')
+        .insert({
+          user_id: userId,
+          trader_id: traderId,
+          trader_trade_id: trade.id,
+          symbol: trade.symbol,
+          asset_class: trade.asset_class,
+          action: trade.action,
+          notional_value: approvedNotional,
+          status: 'pending',
+          cio_decision_id: cioDecisionId ?? null,
+        })
+        .select()
+        .single()
+
+      if (posErr || !pos) { errors.push(posErr?.message ?? 'insert failed'); continue }
+
+      // Create order record
+      const { data: orderRow, error: orderError } = await supabase
+        .from('orders')
+        .insert({
+          user_id: userId,
+          symbol: trade.symbol,
+          asset_class: trade.asset_class,
+          side: trade.action === 'buy' || trade.action === 'cover' ? 'buy' : 'sell',
+          order_type: 'market',
+          notional_usd: approvedNotional,
+          time_in_force: 'day',
+          status: 'pending',
+          source: 'copy_trade',
+          source_ref_id: pos.id,
+          submitted_at: new Date().toISOString(),
+        })
+        .select()
+        .single()
+
+      if (orderError || !orderRow?.id) {
+        const { error: cleanupError } = await supabase.from('user_copied_positions')
+          .update({ status: 'failed', error_message: 'Order persistence failed' }).eq('id', pos.id)
+        if (cleanupError) throw new Error('Copy position requires reconciliation')
+        errors.push(trade.symbol + ': order not recorded, execution stopped')
         continue
       }
 
       const adapter = await getBroker(selectedBroker.broker, userId, supabase, brokerCache)
+      todaySpend += approvedNotional
+      copiedIds.add(trade.id)
       const result = await adapter.execute({
         symbol: trade.symbol,
         asset_class: trade.asset_class,
@@ -383,7 +427,7 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
         : 'failed'
 
       // Update position (include broker_used + override reason)
-      await supabase
+      const positionWrite = await supabase
         .from('user_copied_positions')
         .update({
           status: finalStatus,
@@ -398,15 +442,16 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
 
       // Update order
       if (orderRow) {
-        await supabase
+        const orderWrite = await supabase
           .from('orders')
           .update({
-            status: result.status === 'failed' ? 'rejected' : result.status,
+            status: result.status === 'failed' ? 'rejected' : result.status === 'skipped' ? 'cancelled' : result.status,
             broker: selectedBroker.broker,
             broker_order_id: result.broker_order_id ?? null,
             error_message: result.error ?? result.reason ?? null,
           })
           .eq('id', orderRow.id)
+        if (positionWrite.error || orderWrite.error) throw new Error('Broker result requires reconciliation. Do not retry automatically.')
       }
 
       if (finalStatus === 'open') executed++

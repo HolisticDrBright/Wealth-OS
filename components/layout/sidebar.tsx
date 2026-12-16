@@ -90,14 +90,14 @@ const NAV: NavNode[] = [
   { href: '/alerts', label: 'Alerts', icon: Bell },
 ]
 
-// Phase 3.3: simple mode shows ONLY these six destinations. Everything else
+// Phase 3.3: simple mode shows ONLY these five destinations. Everything else
 // stays reachable in pro mode.
 const SIMPLE_NAV: NavNode[] = [
-  { href: '/dashboard',     label: 'Home',      icon: Home },
-  { href: '/advisor',       label: 'Goals',     icon: Target },
-  { href: '/portfolio',     label: 'Portfolio', icon: TrendingUp },
-  { href: '/paper-trading', label: 'Activity',  icon: Activity },
-  { href: '/traders',       label: 'Explore',   icon: Users },
+  { href: '/dashboard', label: 'Home', icon: Home },
+  { href: '/portfolio', label: 'Invest', icon: TrendingUp },
+  { href: '/budget', label: 'Save', icon: Wallet },
+  { href: '/tax', label: 'Taxes', icon: FileText },
+  { href: '/advisor', label: 'Advisor', icon: Target },
 ]
 
 const ACTIVE_STYLE = {

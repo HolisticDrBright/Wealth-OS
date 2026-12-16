@@ -15,6 +15,7 @@ export interface BriefItem {
 }
 
 export interface WealthBrief {
+  checks?: Array<{title:string;status:'ok'|'action'|'needs_data'|'info'}>
   urgent: BriefItem[]
   moneyMoves: BriefItem[]
   deadlines: BriefItem[]

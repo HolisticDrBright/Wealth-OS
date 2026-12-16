@@ -1,3 +1,4 @@
+import { committeePolicy } from './committee-policy'
 import type { TradeContext, AgentOutput, CIODecision, ConfidenceLevel } from './types'
 import { miroFishClient, simulateWithClaude } from './mirofish-client'
 import { renderDecisionNote } from '../vault/templates'
@@ -144,12 +145,9 @@ export class CIODecisionEngine {
     const finalScore = computeCommitteeScore(allOutputs, weights)
 
     // ── Map score to decision ─────────────────────────────────────────────
-    const decision = finalScore >= 68 ? 'execute'
-      : finalScore >= 52 ? 'reduce'
-      : finalScore >= 38 ? 'defer'
-      : 'reject'
-
-    return this.buildDecision(decision, context, allOutputs, miroFishScore)
+    const decision = committeePolicy(allOutputs, finalScore)
+    const reason = decision === 'defer' ? 'Review deferred. Check the risk vote, participation and weighted score.' : undefined
+    return this.buildDecision(decision, context, allOutputs, miroFishScore, reason, finalScore)
   }
 
   private async buildDecision(
@@ -157,7 +155,8 @@ export class CIODecisionEngine {
     context: TradeContext,
     allOutputs: AgentOutput[],
     miroFishScore: number | undefined,
-    vetoReason?: string
+    vetoReason?: string,
+    weightedScore?: number
   ): Promise<CIODecision> {
     const { trade, user } = context
     const agentScores: Record<string, number> = {}
@@ -224,8 +223,7 @@ Write a CIO synthesis as JSON:
       }).then(() => {}, () => {})
     } catch { /* non-critical */ }
 
-    const scores = Object.values(agentScores)
-    const avgScore = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 50
+    const avgScore = weightedScore != null && Number.isFinite(weightedScore) ? weightedScore : 0
 
     // Adjust recommended_pct based on decision
     const recommendedPct = decision === 'execute'
@@ -245,10 +243,10 @@ Write a CIO synthesis as JSON:
         rationale: synthesis.positionSizing?.rationale ?? '',
       },
       accountPlacement: synthesis.accountPlacement ?? 'taxable',
-      timing: synthesis.timing ?? 'execute now',
+      timing: decision === 'defer' || decision === 'reject' ? 'No order' : synthesis.timing ?? 'Review timing',
       riskFactors: synthesis.riskFactors ?? [],
       confidence: (synthesis.confidence as ConfidenceLevel) ?? 'medium',
-      plainEnglishSummary: synthesis.plainEnglishSummary ?? '',
+      plainEnglishSummary: vetoReason ?? synthesis.plainEnglishSummary ?? '',
       agentScores,
       agentOutputs: allOutputs,
       miroFishScore,

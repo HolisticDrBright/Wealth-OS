@@ -157,10 +157,10 @@ describe('simple/pro mode wiring', () => {
     expect(src).toContain('getCommandCenterData')   // pro path intact
   })
 
-  it('the simple sidebar shows only Home, Goals, Portfolio, Activity, Explore (+Settings)', () => {
+  it('the simple sidebar shows only Home, Invest, Save, Taxes, Advisor (+Settings)', () => {
     const src = read('components/layout/sidebar.tsx')
     const simple = src.slice(src.indexOf('SIMPLE_NAV'), src.indexOf('const ACTIVE_STYLE'))
-    for (const label of ['Home', 'Goals', 'Portfolio', 'Activity', 'Explore']) {
+    for (const label of ['Home', 'Invest', 'Save', 'Taxes', 'Advisor']) {
       expect(simple).toContain(`label: '${label}'`)
     }
     expect(simple).not.toContain('Markets')

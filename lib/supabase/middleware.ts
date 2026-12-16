@@ -68,6 +68,14 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
+  if (user && process.env.WEALTH_PRIVATE_BETA === 'true') {
+    const { data, error } = await supabase.from('wealth_beta').select('expires_at')
+      .eq('user_id', user.id).is('revoked_at', null).gt('expires_at', new Date().toISOString()).maybeSingle()
+    if (error || !data) return new NextResponse('Private beta access required. Contact the operator to review your invitation.', {
+      status: error ? 503 : 403, headers: {'Cache-Control':'no-store','Content-Type':'text/plain'}
+    })
+  }
+
   if (user && isAuthPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/dashboard'
