@@ -1,5 +1,6 @@
 'use client'
 
+import { PositionBudget } from '@/components/wealth/PositionBudget'
 import { Panel } from './Panel'
 import { EmptyState } from '@/components/ui/states'
 import { OpportunityCard, type OppCardData } from '@/components/opportunities/OpportunityCard'
@@ -7,15 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Target } from 'lucide-react'
 import Link from 'next/link'
 import type { OpportunityView } from '@/lib/actions/command-center'
-
-/** Map a screener score (0–100 by convention) to a sensible expected-edge %. */
-function scoreToEdgePct(score: number | null): number | null {
-  if (score == null || !isFinite(score)) return null
-  // Only treat clearly-scaled scores as edge; otherwise omit rather than fabricate.
-  if (score <= 0 || score > 100) return null
-  // Conservative: a 100 score implies ~10% expected edge.
-  return Math.round((score / 10) * 10) / 10
-}
 
 function actionToDirection(action: string | null): OppCardData['direction'] {
   if (!action) return 'neutral'
@@ -50,11 +42,15 @@ export function OpportunitiesPanel({ opportunities }: { opportunities: Opportuni
               title: o.title,
               assetClass: o.assetClass ?? undefined,
               whyNow: o.whyNow ?? undefined,
-              expectedEdgePct: scoreToEdgePct(o.score),
+              expectedEdgePct: undefined,
               // Dashboard ideas are suggestions only — paper-trade, never live.
               tradeability: 'paper_only',
             }
-            return <OpportunityCard key={o.id} opp={opp} />
+            return <div key={o.id} className="space-y-2">
+              <OpportunityCard opp={opp} />
+              {o.score != null && Number.isFinite(o.score) && <p className="text-xs text-text-1">Screener score {o.score} · no return estimate</p>}
+              {opp.direction === 'long' && <PositionBudget />}
+            </div>
           })}
         </div>
       )}

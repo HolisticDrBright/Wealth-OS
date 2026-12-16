@@ -41,11 +41,14 @@ describe('checkWashSaleBlocklist', () => {
     expect(r).toEqual({ blocked: false })
   })
 
-  it('fails open on infrastructure errors', async () => {
+  it('suspends buys on infrastructure errors', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const broken = { from: () => { throw new Error('connection refused') } } as any
     const r = await checkWashSaleBlocklist(broken, 'user-1', 'AAPL')
-    expect(r.blocked).toBe(false)
+    expect(r).toMatchObject({ blocked: true, unknown: true })
+    for (const db of [mockSupabase(null), mockSupabase([], { message: 'offline' })]) {
+      expect(await checkWashSaleBlocklist(db, 'u', 'AAPL')).toMatchObject({ blocked: true, unknown: true })
+    }
   })
 
   it('block window constant covers sale day plus 30-day window', () => {

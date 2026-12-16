@@ -2,7 +2,6 @@ import { Topbar } from '@/components/layout/topbar'
 import { PortfolioClient } from './portfolio-client'
 import { getAssets } from '@/lib/actions/assets'
 import { getAssetRiskProfileData } from '@/lib/actions/asset-risk-profile'
-import { mockAssets } from '@/lib/mock-data'
 import { RiskStrip } from '@/components/risk/RiskStrip'
 import { CapitalAllocation } from '@/components/portfolio/CapitalAllocation'
 import { policySlices } from '@/components/portfolio/policy-slices'
@@ -14,8 +13,8 @@ export default async function PortfolioPage() {
     getAssets(),
     getAssetRiskProfileData('all').catch(() => ({ profiles: [], userProfile: null, strategyDefs: [], migrationApplied: false })),
   ])
-  const assets = assetsData.length > 0 ? assetsData : mockAssets
-  const isDemo = assetsData.length === 0
+  const assets = assetsData
+  const isDemo = false
 
   // Recommended mix comes from the single allocation policy, not the
   // risk_profiles.alloc_* seed (which recommended crypto/options/forex).

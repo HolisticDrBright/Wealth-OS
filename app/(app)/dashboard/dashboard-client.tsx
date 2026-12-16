@@ -10,6 +10,7 @@
  * getCommandCenterData() once and passes the result down.
  */
 
+import type { ReactNode } from 'react'
 import type { CommandCenterData } from '@/lib/actions/command-center'
 import { RegimeBanner } from './command-center/RegimeBanner'
 import { RiskStatusPanel } from './command-center/RiskStatusPanel'
@@ -27,17 +28,18 @@ import { RunHistoryStrip } from './command-center/RunHistoryStrip'
 import { TradeTapePanel } from './command-center/TradeTapePanel'
 import { AgentReasoningPanel } from './command-center/AgentReasoningPanel'
 
-export function DashboardClient({ data }: { data: CommandCenterData }) {
+export function DashboardClient({ data, children }: { data: CommandCenterData; children: ReactNode }) {
   return (
     <div className="min-h-full space-y-4 bg-bg-1 p-6">
-      {/* 1 — Market regime, full-width strip */}
-      <RegimeBanner regime={data.regime} />
-
       {/* 2 — Portfolio risk status (full width, high priority) */}
       <RiskStatusPanel risk={data.risk} controls={data.riskControls} />
 
       {/* 2.5 — Equity curve: cumulative P&L, real vs shadow */}
       <EquityCurvePanel data={data.equityCurve} />
+
+      <DecisionsPanel decisions={data.decisions} />
+      {children}
+      <RegimeBanner regime={data.regime} />
 
       {/* 3 — Today's best opportunities (full width) */}
       <OpportunitiesPanel opportunities={data.opportunities} />
@@ -61,11 +63,7 @@ export function DashboardClient({ data }: { data: CommandCenterData }) {
       {/* 5 — Shadow portfolio: "were your gates right?" */}
       <ShadowPortfolioPanel data={data.shadow} />
 
-      {/* 6 + 8 — Capital allocation + required decisions */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <AllocationPanel profileKey={data.allocationProfileKey ?? null} />
-        <DecisionsPanel decisions={data.decisions} />
-      </div>
+      <AllocationPanel profileKey={data.allocationProfileKey ?? null} />
 
       {/* 7 + 9 — Trust trends + AI usage */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

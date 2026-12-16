@@ -1,3 +1,4 @@
+import { PaperDecisionCard } from '@/components/wealth/PaperDecisionCard'
 import Link from 'next/link'
 import { DollarSign, TrendingUp, Shield, Brain, ArrowRight } from 'lucide-react'
 
@@ -54,6 +55,14 @@ export default function LandingPage() {
             Sign In
           </Link>
         </div>
+        <a href="#decision" className="mt-5 text-sm text-accent-cyan underline">Explore a sample investment decision</a>
+      </section>
+
+      <section id="decision" aria-label="Example decision" className="mx-auto max-w-3xl scroll-mt-6 px-4">
+        <PaperDecisionCard asset="Example stock" context="Fictional walkthrough" decision="Passed on breakout"
+          impact="$30 loss avoided per $1,000 in this example"
+          evidence={<><p>The signal fired at $100. Another holding already used the strategy’s risk allowance, so the committee passed.</p>
+            <p>The simulated exit was $97. Buying ten shares would have lost $30 before costs. The cash allocation held its value.</p></>} />
       </section>
 
       {/* Features */}
@@ -71,22 +80,22 @@ export default function LandingPage() {
               icon: TrendingUp,
               title: 'Portfolio Intelligence',
               description: 'Track stocks, crypto, real estate, and more with performance analytics.',
-              color: 'text-accent-violet',
-              bg: 'bg-accent-violet/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
             {
               icon: Shield,
               title: 'Budget & Goals',
               description: 'Set spending limits, track categories, and work toward financial milestones.',
-              color: 'text-emerald-400',
-              bg: 'bg-emerald-500/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
             {
               icon: Brain,
               title: 'AI Tax Advisor',
               description: 'Get personalized strategies to minimize taxes and maximize after-tax returns.',
-              color: 'text-amber-400',
-              bg: 'bg-amber-500/10',
+              color: 'text-text-1',
+              bg: 'bg-fill',
             },
           ].map(({ icon: Icon, title, description, color, bg }) => (
             <div key={title} className="rounded-xl border border-line-strong bg-white/5 p-6">

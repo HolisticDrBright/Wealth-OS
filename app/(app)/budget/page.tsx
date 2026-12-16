@@ -6,7 +6,6 @@ import { getAssets } from '@/lib/actions/assets'
 import { getCashFlowTransactions } from './actions'
 import { aggregateMonthlyCashFlow } from '@/lib/savings/cash-flow'
 import { detectIdleCash } from '@/lib/savings/cash-sweep'
-import { mockBudgets, mockTransactions } from '@/lib/mock-data'
 
 // Reads per-user data via cookies — must render per-request, not statically.
 export const dynamic = 'force-dynamic'
@@ -20,8 +19,8 @@ export default async function BudgetPage() {
     getAssets(),
   ])
 
-  const transactions = transactionsData.length > 0 ? transactionsData : mockTransactions
-  const isDemo = transactionsData.length === 0
+  const transactions = transactionsData
+  const isDemo = false
 
   // Real monthly aggregates for the cash-flow chart (last 6 months).
   // Months without transactions are flagged hasData=false — no fabricated points.
@@ -41,7 +40,7 @@ export default async function BudgetPage() {
   // Merge budgets with spent amounts
   const budgets = budgetsData.length > 0
     ? budgetsData.map(b => ({ ...b, spent: spentByCategory[b.category] ?? 0 }))
-    : mockBudgets
+    : []
 
   return (
     <div>
