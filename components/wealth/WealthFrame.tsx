@@ -33,7 +33,7 @@ export function WealthFrame({children}:{children:ReactNode}){
  <div hidden={enabled&&privateMode}>{children}</div>
  </div>
  <nav aria-label="Quick navigation" className="flex shrink-0 justify-around border-t border-line-strong bg-bg-0 pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
- {dock.map(([url,label,Icon])=><Link key={url} href={url} aria-current={path===url?'page':undefined} className={'flex flex-1 flex-col items-center gap-1 py-2 text-[11px] '+(path===url?'text-teal-200':'text-slate-400')}><Icon size={19}/>{label}</Link>)}
+ {dock.map(([url,label,Icon])=><Link key={url} href={url} aria-current={path===url?'page':undefined} className={'flex flex-1 flex-col items-center gap-1 py-2 text-xs '+(path===url?'text-teal-200':'text-slate-400')}><Icon size={19}/>{label}</Link>)}
  </nav>
  </>
 }
