@@ -299,7 +299,7 @@ export async function runCopyTradeExecution(supabase: AdminClient): Promise<Copy
       const { data: userSettingsRow } = await supabase
         .from('user_settings')
         .select('jurisdiction')
-        .eq('id', userId)
+        .eq('user_id', userId)
         .single()
       if (!['us','eu','uk','sg','au','other'].includes(userSettingsRow?.jurisdiction ?? '')) {
         errors.push(trade.symbol + ': jurisdiction unavailable')

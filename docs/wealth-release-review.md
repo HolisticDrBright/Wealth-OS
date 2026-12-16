@@ -2,12 +2,24 @@
 
 ## Release decision
 
-Keep this revision in paper mode. A local build, test balances and reconciled quantities do not establish investment performance or commercial readiness. No production migrations or account connections are included.
+Keep this revision in paper mode. A local build, test balances and reconciled quantities do not establish investment performance or commercial readiness. The dedicated Free project has the empty paper-mode baseline and beta migration. No financial providers or customer accounts were connected during installation.
 
-## Installation and rollback
+## New environments
+
+From the repository root, capture stdout from node scripts/wealth-baseline.mjs as UTF-8 SQL and execute as a single transaction on a fresh Supabase project. Apply 20261217_wealth_beta.sql separately, then later migrations in order. Never replay the baseline against existing installations. The baseline generator orders the paper tables ahead of dependencies, skips superseded catalog definitions, removes historical table resets, omits a time-dependent generated tax flag and tightens grants. Check holding periods at the date of sale. Historical files stay untouched.
+
+Use the public project URL and publishable client key in NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY. Keep LIVE_TRADING_ENABLED and ALPACA_LIVE false. Configure server credentials separately only for approved jobs. Confirm owner access, data isolation, recovery and user sign-in end to end before inviting testers.
+
+WEALTH_PRIVATE_BETA=true checks authenticated web sessions against unexpired, unrevoked wealth_beta rows provisioned by an administrator. This switch is off by default. It does not restrict Supabase signup, direct database API access or independently authenticated bearer endpoints. Disable public registration, review those channels and test invite, expiry and revocation before external beta. No billing activation is included.
+
+For automatic local reading on each plan load, set WEALTH_BRIGHT_OWNER_ID to the operator's exact authenticated UUID and WEALTH_BRIGHT_EXPORT_DIR to a trusted, absolute local directory containing YYYY-MM.json for the previous UTC month. Provide only aggregate business feeds, under 500 KB. Export creation remains a separate Bright OS step. Preview and verify the period, dates, duplicate sources and selected business before saving. Other users never receive the file. No unattended login or shared patient data.
+
+The review uses deterministic rules. The market summary uses the last twelve available observations. A missing series suppresses the summary. Cost scenarios use closed paper positions and an additional hurdle. A larger sample is no proof of an edge. Expense reductions are session entries. The privacy toggle hides plan contents only and is not a session lock.
+
+## Existing installations and rollback
 
 1. Start with a disposable clone of the target schema. Check for existing duplicate pairs of user_id and trader_trade_id in user_copied_positions, excluding null trade IDs. Investigate duplicates without deleting records. A duplicate prevents index creation.
-2. Apply the two new migrations in filename order. Verify service_role access to transactions and alerts and permission to run refresh_wealth_reviews. Check with two signed-in accounts that one cannot read or change the other's records. Confirm anonymous access is denied.
+2. Apply missing incremental migrations in filename order after checking the current schema. Verify service_role access to transactions and alerts and permission to run refresh_wealth_reviews. Check with two signed-in accounts that one cannot read or change the other's records. Confirm anonymous access is denied.
 3. Exercise two concurrent PostgreSQL sessions for one user and two different trade IDs. A first pending reservation of 60 against a 100 cap must prevent a second reservation of 41. Verify retry, rollback, repeated source, simultaneous date rollover, timeouts and reconciliation against the broker. The embedded fixture is single-session. Do not assume it certifies production contention.
 4. Run refresh_wealth_reviews twice in isolation as service_role. Confirm one in-app alert per participating account for the preceding UTC month. Modify the prior month's test transaction and rerun. The amount should change without another alert. Months without valid postings do not generate zero-income reports. Check the deployment's daily job history separately. Do not trigger unrelated trading jobs for a test.
 5. For rollback, disable affected jobs, revert the app revision, retain the audit records and freeze trading. Back up the books and reports before any schema reversal. Do not remove reservation protections from an executing system.
